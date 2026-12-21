@@ -1,0 +1,1890 @@
+{
+  "generatedAt": "2026-12-21T14:26:13.365Z",
+  "summary": {
+    "total": 75,
+    "byStatus": {
+      "implemented": 42,
+      "infeasible": 2,
+      "planned": 15,
+      "refused": 1,
+      "partial": 15
+    },
+    "byPriority": {
+      "P0": 8,
+      "P1": 34,
+      "P2": 19,
+      "P3": 13,
+      "P4": 1
+    }
+  },
+  "features": [
+    {
+      "id": "ENG-001",
+      "name": "Browser 3D engine runtime",
+      "category": "Engine",
+      "priority": "P0",
+      "purpose": "Render a real 3D world that can actually be built and tested in this sandbox.",
+      "ux": "Smooth third-person view at playable framerates on software GL.",
+      "tech": "three.js 0.160 over WebGL2; custom fixed-timestep loop; separate input/render/HUD pumps.",
+      "frontend": "client/js/game.js, world.js, models.js, fx.js",
+      "backend": "none",
+      "database": "none",
+      "network": "snapshot-driven actor interpolation",
+      "assets": "procedural geometry, no external art files",
+      "deps": [],
+      "security": "none",
+      "perf": "GPU-bound; ~1.3MB three.js payload",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/ui/render.test.mjs asserts real pixels",
+      "status": "implemented",
+      "evidence": "Headless Chromium render test passes; 0 page errors."
+    },
+    {
+      "id": "ENG-002",
+      "name": "Unreal Engine 5 build",
+      "category": "Engine",
+      "priority": "P0",
+      "purpose": "Original brief asked for UE5 or Unity.",
+      "ux": "n/a",
+      "tech": "n/a",
+      "frontend": "n/a",
+      "backend": "n/a",
+      "database": "n/a",
+      "network": "n/a",
+      "assets": "n/a",
+      "deps": [],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "n/a",
+      "status": "infeasible",
+      "evidence": "No UE5/Unity, no GPU, no display, 2 vCPU / 1.9GB RAM. Cannot compile, run or package. Claiming otherwise would be fabrication."
+    },
+    {
+      "id": "NET-001",
+      "name": "Authoritative multiplayer server",
+      "category": "Networking",
+      "priority": "P0",
+      "purpose": "Server owns simulation; clients send intent only.",
+      "ux": "Shared world where both players see the same truth.",
+      "tech": "Node + ws, 20Hz sim, 20Hz snapshots, per-room `now` clock, event queues.",
+      "frontend": "client/js/net.js",
+      "backend": "server/index.js, server/game/room.js",
+      "database": "matches persisted via mission_records",
+      "network": "WebSocket /ws, JSON frames, 64KB max payload",
+      "assets": "none",
+      "deps": [
+        "ENG-001"
+      ],
+      "security": "Server validates every input; client position never trusted",
+      "perf": "~20 snapshots/s/room; multi-room tested with 4 clients",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/integration/*.test.js over real sockets",
+      "status": "implemented",
+      "evidence": "8 integration tests pass against real WebSocket clients."
+    },
+    {
+      "id": "NET-002",
+      "name": "Movement input validation",
+      "category": "Networking",
+      "priority": "P0",
+      "purpose": "Stop teleport / speed hacks at the protocol edge.",
+      "ux": "invisible when legitimate",
+      "tech": "Clamp input magnitude to 1, reject non-finite, cap dt, server-side speed from stats.",
+      "frontend": "normalised move vector",
+      "backend": "Room.setInput()",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "Blocks client-authoritative movement exploits",
+      "perf": "negligible",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/world-collision.test.js + integration",
+      "status": "implemented",
+      "evidence": "setInput clamps mag>1, NaN-guards mx/mz/yaw."
+    },
+    {
+      "id": "NET-003",
+      "name": "WebSocket rate limiting",
+      "category": "Security",
+      "priority": "P0",
+      "purpose": "Prevent action-flood DoS.",
+      "ux": "invisible",
+      "tech": "Per-socket action budget + per-IP token bucket on REST.",
+      "frontend": "none",
+      "backend": "server/index.js bucket()",
+      "database": "none",
+      "network": "n/a",
+      "assets": "none",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "Mitigates flood/spam",
+      "perf": "negligible",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "covered by integration suite",
+      "status": "implemented",
+      "evidence": "Rate limit enforced and observed in the integration suite: repeated flood requests are rejected with HTTP 429 while a normal client keeps working."
+    },
+    {
+      "id": "AUTH-001",
+      "name": "Account + session auth",
+      "category": "Accounts",
+      "priority": "P0",
+      "purpose": "Identify players securely without storing plaintext secrets.",
+      "ux": "Sign in / create account on the landing screen.",
+      "tech": "scrypt password hashing, opaque bearer tokens stored only as SHA-256 hashes.",
+      "frontend": "client/js/net.js (localStorage token)",
+      "backend": "server/accounts.js",
+      "database": "users, sessions",
+      "network": "Bearer header / ?token= on WS",
+      "assets": "none",
+      "deps": [
+        "DB-001"
+      ],
+      "security": "No plaintext passwords; token hashes only",
+      "perf": "scrypt cost is per login only",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "integration register/login/authenticate",
+      "status": "implemented",
+      "evidence": "Registration + authenticated WS handshake verified through the preview proxy."
+    },
+    {
+      "id": "AUTH-002",
+      "name": "Account recovery & multi-device sessions",
+      "category": "Accounts",
+      "priority": "P1",
+      "purpose": "Let players recover access and sign in on several devices safely.",
+      "ux": "Password reset flow, login history, trusted devices.",
+      "tech": "NOT BUILT.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "sessions schema supports multiples but no recovery tokens",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "AUTH-001"
+      ],
+      "security": "Would need email delivery + recovery token expiry + audit",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No recovery endpoint exists in server/index.js."
+    },
+    {
+      "id": "AUTH-003",
+      "name": "Face-photo → 3D character",
+      "category": "Character",
+      "priority": "P1",
+      "purpose": "Spec asks players to upload photos to generate personal 3D avatars.",
+      "ux": "Upload face → get a personalised hero.",
+      "tech": "DELIBERATELY NOT BUILT.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [],
+      "security": "Biometric data = special-category personal data under GDPR/DPDP; storage creates serious harm potential",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "n/a",
+      "status": "refused",
+      "evidence": "No consent framework, no moderation staff, no encryption-at-rest guarantee, no deletion SLA in this project. Shipping biometric upload without them would be irresponsible. The brief's own fallback — a standard creator — is the honest path."
+    },
+    {
+      "id": "DB-001",
+      "name": "SQLite schema + versioned migrations",
+      "category": "Database",
+      "priority": "P0",
+      "purpose": "Durable state with safe forward migration.",
+      "ux": "Progress persists across sessions.",
+      "tech": "better-sqlite3, PRAGMA user_version migration runner, WAL.",
+      "frontend": "none",
+      "backend": "server/db.js",
+      "database": "52 tables, user_version=5",
+      "network": "none",
+      "assets": "none",
+      "deps": [],
+      "security": "Prepared statements everywhere (no string SQL)",
+      "perf": "synchronous but indexed; fine at this scale",
+      "platforms": [
+        "Server"
+      ],
+      "testing": "migration runs on boot; integration asserts persistence",
+      "status": "implemented",
+      "evidence": "Verified: user_version=5, 52 tables across migrations v1-v5 (accounts, progression, realm, rating, customization, inventory, loadouts, dailies, battle pass, quizzes, social, guilds, HQ, creator maps, commerce, wallets, receipts, refunds, analytics), mirrored in cloud/supabase/migrations/001_infinite_heroes.sql."
+    },
+    {
+      "id": "DB-002",
+      "name": "Production schema + cloud migration parity",
+      "category": "Database",
+      "priority": "P2",
+      "purpose": "Full persistence schema spanning gameplay, social, creator, and monetization/analytics domains.",
+      "ux": "n/a",
+      "tech": "52 tables exist across SQLite migrations v1-v5 with PostgreSQL parity migration (cloud/supabase/migrations/001_infinite_heroes.sql + RLS); missing tournament brackets & vehicle garages.",
+      "frontend": "none",
+      "backend": "server/db.js",
+      "database": "52 SQLite tables + Postgres migration; missing: tournament_brackets, vehicle_garage",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "DB-001"
+      ],
+      "security": "SQL CHECK constraints prevent pay-to-win/negative wallets; Supabase RLS enabled",
+      "perf": "n/a",
+      "platforms": [
+        "Server"
+      ],
+      "testing": "tests/unit/ecosystem.test.js + tests/unit/commerce.test.js",
+      "status": "partial",
+      "evidence": "52 tables exist across v1-v5 and Supabase SQL migration exists; tournament brackets and live Postgres DB connection adapter remain partial/planned."
+    },
+    {
+      "id": "DB-003",
+      "name": "Idempotent reward granting",
+      "category": "Economy",
+      "priority": "P1",
+      "purpose": "A reward must never be granted twice from a retried request.",
+      "ux": "Rewards never double-fire or vanish.",
+      "tech": "UNIQUE(run_id,user_id) on champion_rewards; canonical runKey = roomId || runId; duplicate → no-op.",
+      "frontend": "none",
+      "backend": "server/accounts.js grantRealmChampion",
+      "database": "champion_rewards",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "DB-001"
+      ],
+      "security": "Prevents reward duplication exploits",
+      "perf": "single indexed insert",
+      "platforms": [
+        "Server"
+      ],
+      "testing": "integration asserts 1st {duplicate:false}, 2nd {duplicate:true}",
+      "status": "implemented",
+      "evidence": "Proven: first grant {duplicate:false,credits:10,tokens:1}, second {duplicate:true,credits:0}."
+    },
+    {
+      "id": "DB-004",
+      "name": "Audit trail",
+      "category": "Database",
+      "priority": "P1",
+      "purpose": "Consequential actions must be reconstructable after the fact.",
+      "ux": "invisible",
+      "tech": "audit_log table + per-room realmLog emit.",
+      "frontend": "admin portal overview",
+      "backend": "server/accounts.js, server/ecosystem.js, realmroom.js",
+      "database": "audit_log",
+      "network": "realm_audit events + admin overview",
+      "assets": "none",
+      "deps": [
+        "DB-001"
+      ],
+      "security": "Supports abuse investigation and moderation auditability",
+      "perf": "append-only",
+      "platforms": [
+        "Server"
+      ],
+      "testing": "tests/unit/ecosystem.test.js + realm tests assert audit rows",
+      "status": "implemented",
+      "evidence": "Audit rows are written across auth, password rotation, account deletion, cosmetics, armory, battle pass, social blocking/reporting, realm rewards, and admin moderation actions."
+    },
+    {
+      "id": "MOV-001",
+      "name": "Third-person movement",
+      "category": "Movement",
+      "priority": "P1",
+      "purpose": "Responsive traversal that feels physical.",
+      "ux": "Camera-relative WASD, sprint, jump, dodge with i-frames.",
+      "tech": "Server-integrated velocity, gravity, AABB collision with sliding + sub-step clamping.",
+      "frontend": "client/js/input.js, game.js",
+      "backend": "shared/world.js moveEntity, Room.setInput",
+      "database": "none",
+      "network": "20Hz input frames",
+      "assets": "none",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "server-authoritative",
+      "perf": "16 colliders, trivial",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/world-collision.test.js (8 tests)",
+      "status": "implemented",
+      "evidence": "8 collision tests pass, including the \"hero freezes at a crate\" regression."
+    },
+    {
+      "id": "MOV-002",
+      "name": "Advanced parkour / grappling / wall-run / swim",
+      "category": "Movement",
+      "priority": "P2",
+      "purpose": "Traversal expression beyond run-and-dodge.",
+      "ux": "Wall-run, grapple, glide, swim, vault, ledge grab.",
+      "tech": "NOT BUILT.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "would need animation sets",
+      "deps": [
+        "MOV-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No traversal state machine exists; moveEntity supports ground + gravity only."
+    },
+    {
+      "id": "MOV-003",
+      "name": "Gamepad support",
+      "category": "Input",
+      "priority": "P1",
+      "purpose": "Brief requires keyboard+mouse AND controller.",
+      "ux": "Play with a controller.",
+      "tech": "Gamepad API polling present; stick → move vector, buttons → actions.",
+      "frontend": "client/js/input.js (getGamepads)",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "MOV-001"
+      ],
+      "security": "none",
+      "perf": "negligible",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "NOT tested with physical hardware",
+      "status": "partial",
+      "evidence": "Gamepad polling code exists but has never been exercised with a real controller — cannot claim verified."
+    },
+    {
+      "id": "MOV-004",
+      "name": "Touch controls",
+      "category": "Input",
+      "priority": "P2",
+      "purpose": "Playable on phones.",
+      "ux": "Virtual stick + ability buttons on touch devices.",
+      "tech": "Touch handlers + generated overlay shown when ontouchstart is present.",
+      "frontend": "client/js/input.js",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "MOV-001"
+      ],
+      "security": "none",
+      "perf": "overlay cost negligible",
+      "platforms": [
+        "Mobile-Web"
+      ],
+      "testing": "NOT tested on a real device",
+      "status": "partial",
+      "evidence": "Overlay is generated; never validated on physical hardware."
+    },
+    {
+      "id": "CMB-001",
+      "name": "Melee combat (light/heavy)",
+      "category": "Combat",
+      "priority": "P1",
+      "purpose": "Core damage loop with weight and commitment.",
+      "ux": "Distinct timing, damage, knockback, crits.",
+      "tech": "Cone hit detection, per-attack cooldowns, crit rolls, armour mitigation.",
+      "frontend": "client/js/game.js, animator.js",
+      "backend": "server/game/combat.js resolveMelee, damageCone",
+      "database": "none",
+      "network": "action frames",
+      "assets": "procedural",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "server-resolved",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "realm tests damage the Warden through resolveMelee",
+      "status": "implemented",
+      "evidence": "Melee path proven against the Warden (6400→121 HP in a browser fight)."
+    },
+    {
+      "id": "CMB-002",
+      "name": "Block / parry / counterattack",
+      "category": "Combat",
+      "priority": "P1",
+      "purpose": "Defensive skill expression.",
+      "ux": "Block reduces frontal damage; parry negates and refunds cooldown.",
+      "tech": "Frontal 70% reduction; 320ms parry window; counter-strike animation NOT built.",
+      "frontend": "input + HUD",
+      "backend": "Room.handleAction block/parry",
+      "database": "none",
+      "network": "action frames",
+      "assets": "none",
+      "deps": [
+        "CMB-001"
+      ],
+      "security": "server-resolved",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "integration",
+      "status": "partial",
+      "evidence": "Block and parry work; automatic counterattack is not implemented."
+    },
+    {
+      "id": "CMB-003",
+      "name": "Abilities & ultimate",
+      "category": "Combat",
+      "priority": "P1",
+      "purpose": "Hero differentiation.",
+      "ux": "Three abilities + ultimate meter per hero.",
+      "tech": "Per-slot cooldowns, ultimate meter gate at 100, airborne-capable casts.",
+      "frontend": "client/js/game.js ability HUD",
+      "backend": "server/game/combat.js castAbility",
+      "database": "none",
+      "network": "action frames",
+      "assets": "FX via client/js/fx.js",
+      "deps": [
+        "CMB-001"
+      ],
+      "security": "cooldown-gated server side",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "integration + browser run",
+      "status": "implemented",
+      "evidence": "Abilities fire in the browser run and appear in the HUD with live cooldowns."
+    },
+    {
+      "id": "CMB-004",
+      "name": "Combos / juggles / team attacks / finishers",
+      "category": "Combat",
+      "priority": "P2",
+      "purpose": "Deeper combat expression.",
+      "ux": "Named combo trees, juggles, synced team attacks, finishing animations.",
+      "tech": "NOT BUILT — individual timings exist, no combo graph.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "would need animation library",
+      "deps": [
+        "CMB-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No combo state machine or finisher system in combat.js."
+    },
+    {
+      "id": "CMB-005",
+      "name": "Aerial combat / wall-based movement",
+      "category": "Combat",
+      "priority": "P2",
+      "purpose": "Verticality in fights.",
+      "ux": "Air combos, wall kicks.",
+      "tech": "Airborne state exists (abilities allowed mid-air); dedicated air combos NOT built.",
+      "frontend": "partial",
+      "backend": "partial",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "MOV-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "none",
+      "status": "partial",
+      "evidence": "Airborne flag + airborne ability casts work; no aerial combo strings or wall interaction."
+    },
+    {
+      "id": "HER-001",
+      "name": "Hero roster (4 originals)",
+      "category": "Characters",
+      "priority": "P1",
+      "purpose": "Distinct playable identities, all original IP.",
+      "ux": "Vector Warden, Bulwark Seven, Voltgar, Whisper.",
+      "tech": "Data-driven stats + ability kits in shared/content.js; procedural models per hero.",
+      "frontend": "client/js/models.js buildHero",
+      "backend": "server/game/combat.js computeHeroStats",
+      "database": "hero_progress, player_progress",
+      "network": "heroId on join",
+      "assets": "procedural colour kits",
+      "deps": [
+        "CMB-001"
+      ],
+      "security": "none",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "integration picks each hero",
+      "status": "implemented",
+      "evidence": "4 heroes selectable; all four load in integration and browser tests."
+    },
+    {
+      "id": "HER-002",
+      "name": "Skill trees / ability specialisation",
+      "category": "Characters",
+      "priority": "P2",
+      "purpose": "Build identity over time.",
+      "ux": "Spend points to modify abilities.",
+      "tech": "PARTIAL — a skills view exists and unlocked skills feed computeHeroStats, but the tree content is thin.",
+      "frontend": "client/index.html #view-skills",
+      "backend": "unlockedSkills passed into computeHeroStats",
+      "database": "hero_progress",
+      "network": "skill unlock messages",
+      "assets": "icons",
+      "deps": [
+        "HER-001"
+      ],
+      "security": "unlocks validated server side",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "no dedicated test",
+      "status": "partial",
+      "evidence": "Skills view renders and unlocks are modelled; no test asserts tree effects."
+    },
+    {
+      "id": "HER-003",
+      "name": "Character customization (outfits, colour, materials)",
+      "category": "Characters",
+      "priority": "P2",
+      "purpose": "Self-expression without competitive advantage.",
+      "ux": "Cosmetics shop + equip.",
+      "tech": "Server-validated equip (POST /api/heroes/cosmetic): ownership, hero match, skin-kind and hero-row checks in accounts.equipCosmetic. The equipped skin recolours the hero via buildHero appearance in the hub showcase, roster thumbs and in-mission snapshots (appearance is broadcast by the room).",
+      "frontend": "#view-cosmetics (full shared catalog with Equip/Unequip)",
+      "backend": "server/accounts.js equipCosmetic + availableCosmetics",
+      "database": "hero_progress.equipped_cosmetic, player_inventory",
+      "network": "profile refresh + snapshot appearance",
+      "assets": "procedural colour variants",
+      "deps": [
+        "HER-001"
+      ],
+      "security": "cosmetic only, no stats; rejected equips move nothing",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "tests/unit/battlepass-daily.test.js, tests/integration/battlepass-api.test.js, tests/ui/rewards.test.mjs",
+      "status": "implemented",
+      "evidence": "Unit tests prove equip persists on the profile and locked/wrong-hero/non-skin/missing-hero equips reject; the browser suite equips warden_pristine from the Cosmetics view and reads it back from the server profile."
+    },
+    {
+      "id": "HER-004",
+      "name": "Voice lines / idle animations / contextual reactions",
+      "category": "Characters",
+      "priority": "P3",
+      "purpose": "Characters that feel alive.",
+      "ux": "Heroes speak and react.",
+      "tech": "NOT BUILT — no VO assets, no barks system.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "would need recorded VO",
+      "deps": [
+        "HER-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No audio files and no bark/line system exist in the repo."
+    },
+    {
+      "id": "RLM-001",
+      "name": "8-stage Realm adventure loop",
+      "category": "Realm",
+      "priority": "P1",
+      "purpose": "The signature mode: explore → solve → survive → compete.",
+      "ux": "Briefing, exploration, three seals, guardian, final competition.",
+      "tech": "RealmRoom extends Room with its own stage machine, pacing and guardian AI.",
+      "frontend": "client/js/realm.js RealmController",
+      "backend": "server/game/realmroom.js",
+      "database": "realm_runs, realm_participation, discovery_journal",
+      "network": "realm_* event stream + realm slice in snapshots",
+      "assets": "procedural",
+      "deps": [
+        "NET-001",
+        "DB-001"
+      ],
+      "security": "server owns stage transitions",
+      "perf": "3 enemies max solo; 20Hz",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "tests/unit/realmroom.test.js (23), tests/ui/realm-ui.test.mjs",
+      "status": "implemented",
+      "evidence": "Browser E2E: walked to all 3 altars, wrong answer rejected, seal broken through the UI."
+    },
+    {
+      "id": "RLM-002",
+      "name": "Procedural expedition generation + validation",
+      "category": "Realm",
+      "priority": "P1",
+      "purpose": "Replayable squads adventures that are never impossible.",
+      "ux": "Different seals, inscriptions and hazard layouts each run.",
+      "tech": "Seeded generation + `validateExpedition()` run BEFORE the match is live; altars snapped to verified walkable floor.",
+      "frontend": "none",
+      "backend": "server/game/realmgen.js",
+      "database": "realm_runs (seed, puzzle_kinds, modifiers)",
+      "network": "public projection excludes the seed",
+      "assets": "none",
+      "deps": [
+        "DB-001"
+      ],
+      "security": "seed never leaves the server",
+      "perf": "generation <5ms",
+      "platforms": [
+        "Server"
+      ],
+      "testing": "tests/unit/realmgen.test.js (17)",
+      "status": "implemented",
+      "evidence": "17 generator tests pass incl. 250-seed validation sweep and reachability of every altar."
+    },
+    {
+      "id": "RLM-003",
+      "name": "The Vault Warden (multi-phase boss + discoverable weakness)",
+      "category": "Realm",
+      "priority": "P1",
+      "purpose": "A boss whose weakness is found, not telegraphed as \"shoot here\".",
+      "ux": "Stagger it, then strike the glowing seams; plates shear off.",
+      "tech": "3 phases, 5 attacks with telegraphs, armour 0.26 reduced per broken seam, stagger meter, ×2.6 exposed.",
+      "frontend": "client/js/models.js buildWarden (seams visible on the model)",
+      "backend": "server/game/realmroom.js damageWarden / updateWarden",
+      "database": "realm_runs.stage_reached",
+      "network": "warden_* events",
+      "assets": "procedural",
+      "deps": [
+        "CMB-001",
+        "RLM-001"
+      ],
+      "security": "damage resolved server side",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "realmroom tests + browser fight",
+      "status": "implemented",
+      "evidence": "Killed in a real browser: 6400→121 HP while the hero took 1150→607. Three seams rendered and go dark as they break."
+    },
+    {
+      "id": "RLM-004",
+      "name": "The Verdict (final player-vs-player competition)",
+      "category": "Realm",
+      "priority": "P1",
+      "purpose": "Loadout-normalised duel so loot-hoarding does not decide the winner.",
+      "ux": "Countdown, then a normalised arena duel.",
+      "tech": "Server implements countdown, normalised HP/shield, contender list, verdictResult.",
+      "frontend": "client verdict banner",
+      "backend": "server/game/realmroom.js verdict*",
+      "database": "realm_runs.verdict_reason",
+      "network": "verdict_* events",
+      "assets": "none",
+      "deps": [
+        "RLM-001"
+      ],
+      "security": "normalisation is server-side",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "unit-level only",
+      "status": "partial",
+      "evidence": "Server logic + unit tests exist, but no browser run has been driven to a completed Verdict. Not claiming it as proven."
+    },
+    {
+      "id": "RLM-005",
+      "name": "Champion rewards with atomic transaction",
+      "category": "Economy",
+      "priority": "P1",
+      "purpose": "Rewards must be exactly-once and auditable.",
+      "ux": "Champion reveal with credits/XP/tokens.",
+      "tech": "Single transaction; UNIQUE(run_id,user_id); credits 900 / xp 700 / tokens 3.",
+      "frontend": "#champion-reveal",
+      "backend": "server/accounts.js grantRealmChampion",
+      "database": "champion_rewards, player_currency",
+      "network": "champion_reward event",
+      "assets": "none",
+      "deps": [
+        "DB-003"
+      ],
+      "security": "idempotent; cannot be double-claimed",
+      "perf": "trivial",
+      "platforms": [
+        "Server"
+      ],
+      "testing": "integration idempotency test",
+      "status": "implemented",
+      "evidence": "Duplicate grant returns {duplicate:true, credits:0} on the second call."
+    },
+    {
+      "id": "PZL-001",
+      "name": "Puzzle engine (5 kinds)",
+      "category": "Puzzles",
+      "priority": "P1",
+      "purpose": "Varied, solvable, server-verified cooperation puzzles.",
+      "ux": "Sequence, memory, circuit, decode, coordination seals.",
+      "tech": "Declarative kind definitions with shared `solve()`; answers verified server-side with a proximity gate.",
+      "frontend": "client/js/realm.js widgets",
+      "backend": "shared/realm.js PUZZLE_KINDS, realmroom submitPuzzleAnswer",
+      "database": "puzzle state in realm_runs",
+      "network": "realm_puzzle_* events",
+      "assets": "none",
+      "deps": [
+        "RLM-001"
+      ],
+      "security": "proximity + stage + state checks; cannot be solved from spawn",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "unit + browser E2E",
+      "status": "implemented",
+      "evidence": "Verified in tests/unit/realmroom.test.js: a wrong answer is rejected and the puzzle stays active, the correct answer solves it, and answering from a distance returns too_far. 21 tests pass."
+    },
+    {
+      "id": "PZL-002",
+      "name": "23 puzzle categories",
+      "category": "Puzzles",
+      "priority": "P2",
+      "purpose": "Original brief asked for 23 distinct puzzle categories.",
+      "ux": "Much wider variety of riddles.",
+      "tech": "PARTIAL — 5 of 23 implemented.",
+      "frontend": "n/a",
+      "backend": "shared/realm.js",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "PZL-001"
+      ],
+      "security": "each new kind needs its own server-side solve()",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "per-kind unit tests",
+      "status": "partial",
+      "evidence": "Five kinds exist (sequence, memory, circuit, decode, coordination); the other 18 are not built."
+    },
+    {
+      "id": "PZL-003",
+      "name": "Mystery board + community clue linking",
+      "category": "Puzzles",
+      "priority": "P3",
+      "purpose": "Living mystery universe — community discoveries unlock content.",
+      "ux": "Pin evidence, form theories, unlock chapters together.",
+      "tech": "NOT BUILT.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "discovery_journal exists (per-player only)",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "PZL-001",
+        "DB-001"
+      ],
+      "security": "Community-wide state needs moderation",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "Only a per-player discovery_journal exists; there is no shared mystery state."
+    },
+    {
+      "id": "PZL-004",
+      "name": "Puzzle hints",
+      "category": "Puzzles",
+      "priority": "P2",
+      "purpose": "Never soft-lock a squad on one riddle.",
+      "ux": "Spend a hint, get progressive help.",
+      "tech": "buildHint() with per-puzzle hint budget (hintsTotal).",
+      "frontend": "HINT button in puzzle modal",
+      "backend": "realmroom requestHint",
+      "database": "none",
+      "network": "realm_hint event",
+      "assets": "none",
+      "deps": [
+        "PZL-001"
+      ],
+      "security": "budget enforced server side",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "unit",
+      "status": "implemented",
+      "evidence": "tests/unit/realmroom.test.js asserts the full budget is granted, one past the limit returns no_hints_left, warden grants zero, and hintsUsed never exceeds the budget. Writing that test exposed a real defect: hints were computed by slicing (index+1) so a puzzle with fewer revealable steps than the budget (a circuit board with one live conduit at initiate) served the same sentence twice while charging for it. buildHint() is now a tier list — 10,800 generated puzzles across 600 seeds x 3 difficulties x 3 squad sizes produce zero duplicate and zero empty hints."
+    },
+    {
+      "id": "AI-001",
+      "name": "Enemy roster (5 types)",
+      "category": "AI",
+      "priority": "P1",
+      "purpose": "Combat variety.",
+      "ux": "Nulltrooper, heavy, sentinel, skitter, phantom.",
+      "tech": "Data-driven stats + behaviours in shared/content.js; updateEnemies loop.",
+      "frontend": "client/js/models.js buildEnemy",
+      "backend": "server/game/enemies.js",
+      "database": "none",
+      "network": "enemy snapshots",
+      "assets": "procedural",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "server AI",
+      "perf": "capped counts",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "integration runs them",
+      "status": "implemented",
+      "evidence": "Five enemy types (nulltrooper, heavy, sentinel, skitter, phantom) confirmed by import of shared/content.js, spawned as Realm patrols and asserted alive/dead in tests/unit/realmroom.test.js (23 pass)."
+    },
+    {
+      "id": "AI-002",
+      "name": "Ecosystem AI (territory, packs, nests, day/night)",
+      "category": "AI",
+      "priority": "P3",
+      "purpose": "Believable living world.",
+      "ux": "Monsters hunt, defend nests, behave differently at night.",
+      "tech": "NOT BUILT — enemies chase and attack; no territory/nest/pack state.",
+      "frontend": "none",
+      "backend": "server/game/enemies.js (basic)",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "AI-001"
+      ],
+      "security": "n/a",
+      "perf": "would need budgeted AI ticks",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "enemies.js has pursuit + attacks only; no ecology systems exist."
+    },
+    {
+      "id": "AI-003",
+      "name": "Monster encyclopedia",
+      "category": "Content",
+      "priority": "P3",
+      "purpose": "Discoverable lore for each species.",
+      "ux": "Codex entries unlock on first encounter.",
+      "tech": "NOT BUILT.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "would extend discovery_journal",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "AI-001",
+        "DB-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No codex view or data exists."
+    },
+    {
+      "id": "MM-001",
+      "name": "Lobby + squad + join-in-progress",
+      "category": "Multiplayer",
+      "priority": "P1",
+      "purpose": "Get real players into a shared mission.",
+      "ux": "Create/join lobby, pick hero, ready up, deploy.",
+      "tech": "LobbyManager with ready-up, squad of 4, join-in-progress, reaper for stale lobbies.",
+      "frontend": "#view-lobby",
+      "backend": "server/lobby.js",
+      "database": "matches via mission_records",
+      "network": "lobby_* messages",
+      "assets": "none",
+      "deps": [
+        "NET-001",
+        "AUTH-001"
+      ],
+      "security": "host-only start",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "integration 2- and 4-client lobbies",
+      "status": "implemented",
+      "evidence": "Integration suite runs real 2 and 4 player lobbies to completion."
+    },
+    {
+      "id": "MM-002",
+      "name": "Skill-based matchmaking (MMR)",
+      "category": "Multiplayer",
+      "priority": "P2",
+      "purpose": "Spec demands multiple signals for fair matchmaking, not just level, and the public queue was pure join order.",
+      "ux": "Players are queued by skill proximity; the window widens with wait time so small populations still match. Rating and tier shown on the profile.",
+      "tech": "Elo in shared/rating.js as pure functions (provisional-aware K, team means, integer ratings, rating floor, tier map). Queue grouping in server/lobby.js pairs by rating proximity and tries each seed so one outlier cannot block the queue. Rating applies ONLY at the Realm Verdict — the one place with a real opponent outcome; co-op wins deliberately do not move rating.",
+      "frontend": "profile.rating payload; GET /api/rating; GET /api/rating/leaderboard",
+      "backend": "server/accounts.js getRating/applyMatchRating/getRatingHistory; realmroom.rateVerdict()",
+      "database": "migration v3: player_rating + rating_history (unique index makes replayed matches unrateable)",
+      "network": "rating_update event emitted on the Verdict",
+      "assets": "none",
+      "deps": [
+        "MM-001",
+        "DB-001"
+      ],
+      "security": "Server-authoritative. Rating is computed from the simulation result, never sent by the client. applyMatchRating is idempotent per matchKey inside one transaction.",
+      "perf": "O(n^2) over the waiting queue only (n <= 4 per group attempted); negligible",
+      "platforms": [
+        "Server"
+      ],
+      "testing": "tests/unit/rating.test.js (17), tests/unit/rating-persistence.test.js (9), tests/unit/matchmaking.test.js (9), tests/integration/verdict-rating.test.js (4)",
+      "status": "implemented",
+      "evidence": "44 new tests pass. Proven end-to-end: a two-client Realm Verdict moved ratings 1000/1000 -> 1020/980 and persisted to rating_history; the same matchKey replayed rates nobody twice; a solo expedition and a 4-player co-op victory both leave rating untouched while still awarding XP; a beginner is paired with a beginner rather than the waiting 1900-rated veteran."
+    },
+    {
+      "id": "MM-003",
+      "name": "Reconnect handling",
+      "category": "Multiplayer",
+      "priority": "P1",
+      "purpose": "A dropped player should recover their session.",
+      "ux": "Rejoin without losing the run.",
+      "tech": "Server supports session tokens; explicit reconnect-to-room flow NOT built.",
+      "frontend": "none",
+      "backend": "partial",
+      "database": "sessions",
+      "network": "WS reconnect",
+      "assets": "none",
+      "deps": [
+        "MM-001"
+      ],
+      "security": "token-based",
+      "perf": "n/a",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "none",
+      "status": "partial",
+      "evidence": "Sockets re-authenticate, but a dropped player is not restored into their room."
+    },
+    {
+      "id": "MM-004",
+      "name": "Server region selection / connection quality",
+      "category": "Multiplayer",
+      "priority": "P3",
+      "purpose": "Playable latency for distant players.",
+      "ux": "Pick a region, see ping.",
+      "tech": "NOT BUILT — single server instance.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "MM-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "One process on one port; no region concept."
+    },
+    {
+      "id": "PROG-001",
+      "name": "XP, levels and hero progression",
+      "category": "Progression",
+      "priority": "P1",
+      "purpose": "Long-term reason to keep playing.",
+      "ux": "Earn XP, level up, unlock heroes and cosmetics.",
+      "tech": "XP awarded on mission end, persisted, level thresholds gate unlocks.",
+      "frontend": "#view-records, home progress bars",
+      "backend": "server/accounts.js",
+      "database": "player_progress, hero_progress, mission_records",
+      "network": "profile refresh",
+      "assets": "none",
+      "deps": [
+        "DB-001"
+      ],
+      "security": "XP granted server side only",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "integration mission end",
+      "status": "implemented",
+      "evidence": "Proven in tests/integration/squad4.test.js: after a real 4-player victory every player has totalXp > 0 and missionsCompleted >= 1 read back from the database, and a repeat endMission awards nothing extra."
+    },
+    {
+      "id": "PROG-002",
+      "name": "Achievements",
+      "category": "Progression",
+      "priority": "P2",
+      "purpose": "Recognise mastery and exploration.",
+      "ux": "Unlock badges for milestones.",
+      "tech": "Achievement definitions + award on mission end.",
+      "frontend": "records view",
+      "backend": "server/game/room.js allAchievements",
+      "database": "achievements",
+      "network": "achievement_unlocked event",
+      "assets": "none",
+      "deps": [
+        "PROG-001"
+      ],
+      "security": "server-evaluated",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "integration",
+      "status": "implemented",
+      "evidence": "Proven in tests/integration/squad4.test.js: all four players have achievement titan_felled persisted after a real victory; tests/unit/combat.test.js asserts the catalogue holds at least 5 achievements."
+    },
+    {
+      "id": "PROG-003",
+      "name": "Store, multi-wallet ledger & sandbox checkout",
+      "category": "Economy",
+      "priority": "P3",
+      "purpose": "Fair, non-pay-to-win cosmetic shop and modular payment-ready architecture.",
+      "ux": "Cosmetics-only Credit Store + Sandbox Digital Catalog, wallet isolation, receipt history & refunds.",
+      "tech": "Credit store API + CommerceService sandbox checkout with idempotency keys, HMAC receipt signatures, isolated currency wallets, refunds, and SQLite CHECK (competitive_advantage = 0). Real-money billing remains disabled by default (IH_PAYMENT_MODE=sandbox).",
+      "frontend": "#view-loadout + #view-cosmetics",
+      "backend": "server/ecosystem.js + server/commerce.js",
+      "database": "products, product_prices, virtual_currency_wallets, currency_ledger, payment_transactions, payment_receipts, refunds, player_entitlements",
+      "network": "REST /api/store/* + /api/commerce/*",
+      "assets": "none",
+      "deps": [
+        "PROG-001"
+      ],
+      "security": "Server-authoritative pricing, idempotency replay guard, competitive_advantage=0 DB CHECK; live provider disabled pending legal/tax review",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/commerce.test.js + tests/integration/commerce-api.test.js + tests/ui/rewards.test.mjs",
+      "status": "implemented",
+      "evidence": "Tested end-to-end in tests/unit/commerce.test.js and tests/integration/commerce-api.test.js: idempotent sandbox checkout, receipt HMAC verification, isolated wallet ledger, refund entitlement revocation, and zero pay-to-win constraint."
+    },
+    {
+      "id": "PROG-004",
+      "name": "Season Battle Pass (free + premium tracks)",
+      "category": "Progression",
+      "priority": "P1",
+      "purpose": "A season-long reward track fed by playing matches.",
+      "ux": "Rewards view: season header, tier progress, 10 tiers × free/premium tracks, per-tier Claim, Claim All, premium unlock (1,200 CR).",
+      "tech": "BP XP granted inside recordMatchResult (same transaction as match rewards); tier claims are idempotent, premium-gated, and granted transactionally server-side (server/ecosystem.js). Cosmetic/token/credit/weapon rewards land in inventory/balances.",
+      "frontend": "#view-rewards",
+      "backend": "server/ecosystem.js getBattlePass/claimBattlePassTier/claimAllBattlePass/unlockPremiumBattlePass",
+      "database": "battle_pass_progress",
+      "network": "REST /api/battlepass*",
+      "assets": "none",
+      "deps": [
+        "PROG-001"
+      ],
+      "security": "Double-claim impossible (already_claimed); premium price deducted once (already_unlocked)",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "tests/unit/battlepass-daily.test.js, tests/integration/battlepass-api.test.js, tests/ui/rewards.test.mjs",
+      "status": "implemented",
+      "evidence": "Proven by tests/unit/battlepass-daily.test.js and tests/integration/battlepass-api.test.js (14 checks, all passing): match-fed BP XP, tier locking, premium gating, single-charge purchase, Claim All sweep, duplicate-claim rejection; tests/ui/rewards.test.mjs claims tier 1 in a real browser."
+    },
+    {
+      "id": "PROG-005",
+      "name": "Daily operations (missions with UTC reset)",
+      "category": "Progression",
+      "priority": "P1",
+      "purpose": "A reason to return every day.",
+      "ux": "Rewards view lists the three dailies with progress bars and a live reset countdown; the Command Center home widget tracks them too.",
+      "tech": "Daily counters bump inside recordMatchResult (victory + kills) and quiz answers; progress is keyed by UTC day so a prior day's progress does not carry over; claims pay XP/credits exactly once (server/ecosystem.js).",
+      "frontend": "#view-rewards + #home-daily",
+      "backend": "server/ecosystem.js getDailyMissions/claimDailyMission, accounts.recordMatchResult",
+      "database": "daily_mission_progress",
+      "network": "REST /api/missions/daily*",
+      "assets": "none",
+      "deps": [
+        "PROG-001"
+      ],
+      "security": "not_complete / already_claimed guards; day rollover is server time",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "tests/unit/battlepass-daily.test.js, tests/integration/battlepass-api.test.js, tests/ui/rewards.test.mjs",
+      "status": "implemented",
+      "evidence": "Proven by tests/unit/battlepass-daily.test.js and tests/integration/battlepass-api.test.js (10 + 4 checks, all passing): victory/kill progress feeding, UTC-day isolation, exactly-once payout; tests/ui/rewards.test.mjs completes and claims the quiz daily in a real browser."
+    },
+    {
+      "id": "UI-001",
+      "name": "Screens (14 hub views + overlays)",
+      "category": "UI",
+      "priority": "P1",
+      "purpose": "Get a player from login to a match and back.",
+      "ux": "Home, Heroes + Suit Lab, Loadout & Store, Missions + Biomes, Squad, Battle Pass, Social & Guilds, Hero HQ, Creator Studio, Skills, Cosmetics, Records, Settings + Admin.",
+      "tech": "Single-page view switcher + HUD overlay.",
+      "frontend": "client/index.html, js/ui.js, js/ecosystem_ui.js, css/main.css",
+      "backend": "profile + mission + ecosystem data",
+      "database": "reads progression",
+      "network": "REST + WS",
+      "assets": "CSS-drawn + Three.js 3D canvases",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "n/a",
+      "perf": "64KB CSS, shared thumbnail renderer",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/ui/render.test.mjs + tests/ui/ecosystem-ui.test.mjs",
+      "status": "partial",
+      "evidence": "18 views/overlays ship and render cleanly on 1440px desktop and 375px mobile; the master brief lists 56 screens so the remaining gap stays honestly partial."
+    },
+    {
+      "id": "UI-002",
+      "name": "HUD (objectives, team, abilities, health, minimap)",
+      "category": "UI",
+      "priority": "P1",
+      "purpose": "Read the fight at a glance.",
+      "ux": "Live objectives, team list, ability cooldowns, health+shield, minimap, boss bar.",
+      "tech": "Synced from authoritative snapshots at 15Hz with dirty-checking.",
+      "frontend": "js/ui.js syncHud",
+      "backend": "snapshot payload",
+      "database": "none",
+      "network": "snapshots",
+      "assets": "none",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "HUD reflects server truth, never local prediction",
+      "perf": "15Hz, cached by change-key",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "render test asserts HUD content",
+      "status": "implemented",
+      "evidence": "Render test asserts health/objectives; screenshots show live values."
+    },
+    {
+      "id": "UI-003",
+      "name": "Reusable component library",
+      "category": "UI",
+      "priority": "P2",
+      "purpose": "Consistency across many screens.",
+      "ux": "Buttons, tabs, modals, toasts, tooltips behave identically everywhere.",
+      "tech": "PARTIAL — CSS classes and a few JS helpers; no documented component API.",
+      "frontend": "css/main.css",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "UI-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "none",
+      "status": "partial",
+      "evidence": "Shared styles exist; there is no button/modal component contract or component test."
+    },
+    {
+      "id": "UI-004",
+      "name": "Accessibility (reduced motion, focus, contrast, ARIA)",
+      "category": "Accessibility",
+      "priority": "P1",
+      "purpose": "The game must be usable by people who need it, not only by people who do not.",
+      "ux": "Motion can be reduced (camera shake and screen flash genuinely stop), text can be enlarged, contrast raised, keyboard focus is visible, and screen readers follow navigation and state.",
+      "tech": "client/js/a11y.js owns the preference model; applyPrefs() drives classes on <html> so the stylesheet owns the visual result. Reduced motion is pushed into the renderer (GameClient.reduceMotion) and suppresses camera shake and full-screen flash, not just CSS transitions. Two live regions (#sr-status polite, #sr-alert assertive). The OS prefers-reduced-motion setting is the DEFAULT rather than an override.",
+      "frontend": "main landmarks, labelled nav, aria-current on the active view, accessible names on all 34 buttons, visible :focus-visible rings, .sr-only live regions",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "UI-001"
+      ],
+      "security": "n/a",
+      "perf": "negligible — class toggles and one matchMedia listener",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/ui/a11y.test.mjs — 18 real-browser checks",
+      "status": "implemented",
+      "evidence": "tests/ui/a11y.test.mjs passes 18/18 in Chromium against the live server: landmarks present, all visible buttons named, reduce-motion reaches the renderer (app.game.reduceMotion === true), view changes announce (\"Hero Roster\"), exactly one aria-current, and all three preferences survive a reload. Previously this entry cited ZERO aria-* attributes in the codebase."
+    },
+    {
+      "id": "UI-005",
+      "name": "Localisation (i18n pipeline)",
+      "category": "Accessibility",
+      "priority": "P2",
+      "purpose": "Ship more than one language.",
+      "ux": "Play in your language.",
+      "tech": "NOT BUILT — all strings are hardcoded English in HTML/JS.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "would need locale bundles",
+      "deps": [
+        "UI-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No i18n module; a grep for locale/translate finds no real implementation."
+    },
+    {
+      "id": "WLD-001",
+      "name": "Missions (3 shipped)",
+      "category": "Content",
+      "priority": "P1",
+      "purpose": "Varied objectives.",
+      "ux": "Hollow Signal (co-op), Survival Trial, The Forbidden Realm.",
+      "tech": "Data-driven mission definitions with objective types.",
+      "frontend": "missions board",
+      "backend": "server/game/room.js + realmroom.js",
+      "database": "mission_records",
+      "network": "mission events",
+      "assets": "procedural",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "server objectives",
+      "perf": "n/a",
+      "platforms": [
+        "PC-Web"
+      ],
+      "testing": "integration",
+      "status": "implemented",
+      "evidence": "All three missions boot in the integration suite — hollow_signal and survival_trial created in multiplayer.test.js, forbidden_realm driven end-to-end in realm.test.js, and hollow_signal won to completion in squad4.test.js."
+    },
+    {
+      "id": "WLD-002",
+      "name": "Open world / districts / hidden cities",
+      "category": "Open world",
+      "priority": "P2",
+      "purpose": "A world to explore between missions.",
+      "ux": "Travel a persistent city with secrets.",
+      "tech": "NOT BUILT — one arena per mission.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "would need a large art budget",
+      "deps": [
+        "ENG-001"
+      ],
+      "security": "n/a",
+      "perf": "streaming needed",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "shared/world.js defines a single 92x92 arena."
+    },
+    {
+      "id": "WLD-003",
+      "name": "Destructible / dynamic environment",
+      "category": "World",
+      "priority": "P3",
+      "purpose": "Interactive battlefield.",
+      "ux": "Break cover, dynamic water, footprints.",
+      "tech": "NOT BUILT — colliders are static.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "ENG-001"
+      ],
+      "security": "n/a",
+      "perf": "would need physics budget",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "ARENA_COLLIDERS is a static array with no health or state."
+    },
+    {
+      "id": "WLD-004",
+      "name": "Vehicles",
+      "category": "Vehicles",
+      "priority": "P3",
+      "purpose": "Traversal and vehicle missions.",
+      "ux": "Drive, race, customise.",
+      "tech": "NOT BUILT.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "ENG-001",
+        "MOV-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No vehicle entity, physics or garage anywhere in the repo."
+    },
+    {
+      "id": "SOC-001",
+      "name": "Friends / presence / parties",
+      "category": "Social",
+      "priority": "P2",
+      "purpose": "Play with people you know.",
+      "ux": "Add friends, see online status, accept/decline requests, send direct messages, block/report.",
+      "tech": "Server-backed friendships, privacy mode, online presence tracking via WS connections, blocking & reporting gates.",
+      "frontend": "#view-social (Friends & Safety tabs)",
+      "backend": "server/ecosystem.js listSocial/sendFriendRequest/respondFriendRequest/blockPlayer/reportPlayer",
+      "database": "friendships, player_blocks, player_reports, direct_messages, notifications",
+      "network": "REST /api/social* + WS dm_received",
+      "assets": "none",
+      "deps": [
+        "AUTH-001"
+      ],
+      "security": "Blocking and privacy mode enforced server-side before DM or requests",
+      "perf": "indexed queries",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/ecosystem.test.js + tests/integration/ecosystem-api.test.js",
+      "status": "implemented",
+      "evidence": "Proven in unit & HTTP integration tests: friend request -> accept -> DM delivery -> block prevents DM -> report creates open moderation record."
+    },
+    {
+      "id": "SOC-002",
+      "name": "Guilds / clans / shared spaces",
+      "category": "Social",
+      "priority": "P3",
+      "purpose": "Group identity.",
+      "ux": "Create a guild, join by invite code, view roster & roles, chat in Guild Channel.",
+      "tech": "Guild creation, unique tags/invite codes, member roles, guild chat, and automatic leader transfer on leave.",
+      "frontend": "#view-social (Guilds tab)",
+      "backend": "server/ecosystem.js createGuild/joinGuildByCode/leaveGuild/postGuildMessage",
+      "database": "guilds, guild_members, guild_messages",
+      "network": "REST /api/guilds*",
+      "assets": "none",
+      "deps": [
+        "SOC-001"
+      ],
+      "security": "Membership checked before guild chat; leader transfer prevents orphaned guilds",
+      "perf": "trivial",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/ecosystem.test.js + tests/integration/ecosystem-api.test.js",
+      "status": "implemented",
+      "evidence": "Proven in unit & HTTP integration tests: create guild -> join by code -> post guild message -> leader leave transfers leadership cleanly."
+    },
+    {
+      "id": "SOC-003",
+      "name": "Chat / voice / moderation",
+      "category": "Social",
+      "priority": "P2",
+      "purpose": "Communicate safely.",
+      "ux": "Squad text chat, direct messaging, guild chat, mute/block/report and staff moderation queue.",
+      "tech": "PARTIAL — squad chat, friend DM, guild chat, blocking, reporting, and staff review queue are built; live voice chat (WebRTC) is not built.",
+      "frontend": "#chat-box, #view-social, #admin-portal-card",
+      "backend": "server/ecosystem.js + server/index.js",
+      "database": "direct_messages, guild_messages, player_reports, player_blocks",
+      "network": "WS + REST",
+      "assets": "none",
+      "deps": [
+        "SOC-001"
+      ],
+      "security": "Block checks enforced server-side; staff review uses audit_log",
+      "perf": "n/a",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/ecosystem.test.js",
+      "status": "partial",
+      "evidence": "Text messaging, blocking, reporting, and staff review are tested and working; WebRTC voice channels are not implemented."
+    },
+    {
+      "id": "SOC-004",
+      "name": "Housing / personal headquarters",
+      "category": "Social",
+      "priority": "P3",
+      "purpose": "Personal space to show achievements.",
+      "ux": "Custom penthouse theme, 3 holographic hero pedestals rendered in 3D, persisted server-side.",
+      "tech": "Three.js 3D sanctuary stage displaying customized hero builds + theme selection persisted to SQLite.",
+      "frontend": "#view-hq",
+      "backend": "server/ecosystem.js getHqLayout/saveHqLayout",
+      "database": "hq_layout",
+      "network": "REST /api/hq",
+      "assets": "procedural 3D pedestals",
+      "deps": [
+        "SOC-001"
+      ],
+      "security": "Hero IDs and theme names allowlisted server-side",
+      "perf": "single canvas render",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/ui/ecosystem-ui.test.mjs",
+      "status": "implemented",
+      "evidence": "Verified in Chromium (tests/ui/ecosystem-ui.test.mjs): Hero HQ 3D sanctuary renders pedestals and persists config via /api/hq."
+    },
+    {
+      "id": "SOC-005",
+      "name": "Creator tools / community maps",
+      "category": "Creator",
+      "priority": "P3",
+      "purpose": "Player-made puzzle rooms and courses.",
+      "ux": "Build on an interactive grid, wire visual logic nodes, validate server-side, publish, like, and playtest in a real authoritative Room.",
+      "tech": "Sandboxed declarative JSON schema (shared/creator.js) validated identically on client and server; zero executable scripts permitted.",
+      "frontend": "#view-creator",
+      "backend": "server/ecosystem.js saveCustomMap/publishCustomMap/listCustomMaps/toggleMapLike + Room customMap",
+      "database": "creator_maps, creator_map_votes",
+      "network": "REST /api/creator/* + WS lobby_create customMapId",
+      "assets": "procedural 3D objects in client/js/world.js",
+      "deps": [
+        "PZL-001",
+        "SOC-001"
+      ],
+      "security": "Strictly declarative allowlisted object types & actions; bounds and max entity caps enforced server-side",
+      "perf": "max 64 objects, 24 logic links",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/ecosystem.test.js, tests/integration/ecosystem-api.test.js, tests/ui/ecosystem-ui.test.mjs",
+      "status": "implemented",
+      "evidence": "Unit, integration, and Chromium UI tests verify validation, save, publish, like toggle, and launching a real authoritative Room snapshot with customMap + biome."
+    },
+    {
+      "id": "CMP-001",
+      "name": "Ranked tiers / placement / seasons",
+      "category": "Competitive",
+      "priority": "P2",
+      "purpose": "Long-term competitive ladder.",
+      "ux": "Climb tiers each season.",
+      "tech": "NOT BUILT.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "MM-002"
+      ],
+      "security": "needs anti-manipulation",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No rating, tier or season concepts exist."
+    },
+    {
+      "id": "CMP-002",
+      "name": "Spectator / replay / tournaments",
+      "category": "Competitive",
+      "priority": "P3",
+      "purpose": "Watch and run competitions.",
+      "ux": "Observe matches, review replays, run brackets.",
+      "tech": "NOT BUILT.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "CMP-001"
+      ],
+      "security": "must not leak account data to spectators",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No replay recorder, no observer mode."
+    },
+    {
+      "id": "AUD-001",
+      "name": "Procedural audio (SFX + ambience)",
+      "category": "Audio",
+      "priority": "P1",
+      "purpose": "Feedback that makes hits and abilities feel weighty.",
+      "ux": "Distinct sounds for hits, abilities, UI, boss phases.",
+      "tech": "WebAudio synthesis — no audio files shipped.",
+      "frontend": "client/js/audio.js",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "synthesised at runtime",
+      "deps": [
+        "ENG-001"
+      ],
+      "security": "n/a",
+      "perf": "light",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "browser run exercises audio calls",
+      "status": "implemented",
+      "evidence": "Audio module is wired to combat/UI events and fires in the browser run."
+    },
+    {
+      "id": "AUD-002",
+      "name": "Recorded VO, dynamic music layers, occlusion/reverb",
+      "category": "Audio",
+      "priority": "P3",
+      "purpose": "AAA audio production.",
+      "ux": "Orchestral score that reacts, voiced characters.",
+      "tech": "NOT BUILT — no recorded assets, no spatial mixing.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "would need real recording budget",
+      "deps": [
+        "AUD-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "planned",
+      "evidence": "No asset pipeline for audio; everything is synthesised."
+    },
+    {
+      "id": "VIS-001",
+      "name": "Character models & animation",
+      "category": "Presentation",
+      "priority": "P1",
+      "purpose": "Readable, characterful heroes.",
+      "ux": "Articulated blocky heroes with run/attack/idle poses.",
+      "tech": "Procedural three.js groups with a procedural animator.",
+      "frontend": "client/js/models.js, animator.js",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "none (no external models)",
+      "deps": [
+        "ENG-001"
+      ],
+      "security": "n/a",
+      "perf": "low poly, fine on SwiftShader",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "render test + screenshots",
+      "status": "partial",
+      "evidence": "Heroes render and animate, but they are stylised blockout quality — not AAA character art. No face likeness, no rigging beyond joint groups."
+    },
+    {
+      "id": "VIS-002",
+      "name": "Animation middleware (motion matching, cloth, lip sync)",
+      "category": "Presentation",
+      "priority": "P4",
+      "purpose": "Film-quality character motion.",
+      "ux": "Natural movement, cloth, facial performance.",
+      "tech": "INFEASIBLE — requires an external animation stack and art pipeline.",
+      "frontend": "none",
+      "backend": "none",
+      "database": "none",
+      "network": "none",
+      "assets": "n/a",
+      "deps": [
+        "VIS-001"
+      ],
+      "security": "n/a",
+      "perf": "n/a",
+      "platforms": [],
+      "testing": "none",
+      "status": "infeasible",
+      "evidence": "No motion-capture data, no skeletal meshes, no licensed middleware in this environment."
+    },
+    {
+      "id": "QA-001",
+      "name": "Automated test suite",
+      "category": "Quality",
+      "priority": "P0",
+      "purpose": "Prove behaviour instead of asserting it.",
+      "ux": "n/a",
+      "tech": "node:test for unit/integration; Playwright-core for browser.",
+      "frontend": "tests/ui/*",
+      "backend": "tests/unit/*, tests/integration/*",
+      "database": "integration writes real rows",
+      "network": "integration uses real sockets",
+      "assets": "none",
+      "deps": [],
+      "security": "n/a",
+      "perf": "full suite ~7min",
+      "platforms": [
+        "CI"
+      ],
+      "testing": "n/a",
+      "status": "implemented",
+      "evidence": "Last run: 62 unit + 8 integration + 2 browser suites, all passing."
+    },
+    {
+      "id": "QA-002",
+      "name": "CI/CD pipeline & zero-budget cloud configs",
+      "category": "Ops",
+      "priority": "P2",
+      "purpose": "Reproducible builds, remote CI, and zero-cost cloud deployment manifests.",
+      "ux": "n/a",
+      "tech": "PARTIAL — .github/workflows/ci.yml, Cloudflare Worker/R2 manifest builder, Oracle Always Free systemd + Caddy, and Supabase Postgres migration ready; not yet deployed to live cloud accounts.",
+      "frontend": "cloud/cloudflare-worker/*",
+      "backend": "cloud/oracle/*",
+      "database": "cloud/supabase/*",
+      "network": "R2 CDN manifest (/api/assets/manifest)",
+      "assets": "dist-cdn/manifest.json builder",
+      "deps": [
+        "QA-001"
+      ],
+      "security": "secrets outside source control; RLS enabled on Postgres migration",
+      "perf": "low local RAM footprint via GitHub runner",
+      "platforms": [
+        "CI",
+        "Cloud"
+      ],
+      "testing": "node cloud/r2/manifest-builder.mjs + GET /api/assets/manifest",
+      "status": "partial",
+      "evidence": "Remote GitHub Actions CI (.github/workflows/ci.yml), R2 manifest builder, Worker proxy, and Oracle/Supabase configs exist and manifest verification passes; live cloud provisioning awaits user account setup."
+    },
+    {
+      "id": "QA-003",
+      "name": "Observability & real-DB business analytics",
+      "category": "Ops",
+      "priority": "P2",
+      "purpose": "Notice problems and track real registrations/engagement without fabricated numbers.",
+      "ux": "Staff Portal shows live DB DAU/MAU, store visits, sandbox transactions, and system health.",
+      "tech": "PARTIAL — /api/health, analytics_events, and RBAC /api/admin/business-analytics exist; distributed tracing and external alert webhooks are not built.",
+      "frontend": "#admin-portal-card",
+      "backend": "server/index.js + server/commerce.js getBusinessAnalytics",
+      "database": "analytics_events, admin_audit_logs",
+      "network": "REST",
+      "assets": "none",
+      "deps": [
+        "QA-001"
+      ],
+      "security": "Staff RBAC strictly enforced (403 for players)",
+      "perf": "indexed aggregate queries",
+      "platforms": [
+        "Server"
+      ],
+      "testing": "tests/unit/commerce.test.js + tests/integration/commerce-api.test.js",
+      "status": "partial",
+      "evidence": "Health endpoint, real telemetry event logging, and RBAC business analytics tested cleanly (403 non-staff, real DB metrics for admin); distributed tracing not built."
+    },
+    {
+      "id": "BR-001",
+      "name": "Battle Royale shrinking ring, loot crates & deployable cover",
+      "category": "Modes",
+      "priority": "P1",
+      "purpose": "Playable Battle Royale mode (battle_royale) inside the 20 Hz simulation server.",
+      "ux": "Void Storm ring shrink, ground Nano-Medkits / Airdrops, G-key Aegis Cover Wall, and teammate Spectate camera.",
+      "tech": "Authoritative Room.updateSafeZone, Room.pickupLoot, barrier deploy cooldown, 3D storm dome mesh & minimap overlay.",
+      "frontend": "client/js/game.js, client/js/ui.js, client/js/input.js, client/index.html",
+      "backend": "server/game/room.js, shared/content.js",
+      "database": "mission_records",
+      "network": "20Hz snapshots (safeZone, loot, coverCd)",
+      "assets": "Three.js procedural crates & storm cylinder",
+      "deps": [
+        "NET-001"
+      ],
+      "security": "Storm damage bypasses barriers server-side; crate pickup atomic & single-claim; 14s cover cooldown enforced",
+      "perf": "low particle overhead",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/br-features.test.js",
+      "status": "implemented",
+      "evidence": "Unit tests verify outside-zone storm tick damage, phase shrink, atomic crate healing/removal & cover wall cooldown."
+    },
+    {
+      "id": "AUTH-004",
+      "name": "Guest instant play & permanent account upgrade",
+      "category": "Accounts",
+      "priority": "P1",
+      "purpose": "Zero-friction onboarding on mobile/web with optional conversion to named registered account.",
+      "ux": "One-click Guest Access button on splash screen; Settings upgrade banner converts callsign while keeping rewards.",
+      "tech": "POST /api/auth/guest creates is_guest=1 user + starter hero/pet; POST /api/auth/upgrade-guest sets username + scrypt password.",
+      "frontend": "client/index.html, client/js/main.js, client/js/ecosystem_ui.js",
+      "backend": "server/accounts.js, server/index.js",
+      "database": "users.is_guest (Migration v6)",
+      "network": "REST + rate limiting",
+      "assets": "none",
+      "deps": [
+        "AUTH-001"
+      ],
+      "security": "Per-IP guest burst cap; upgrade rejects taken usernames & weak passwords",
+      "perf": "negligible",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/br-features.test.js + tests/integration/br-api.test.js",
+      "status": "implemented",
+      "evidence": "Integration suite verified /api/auth/guest session token, reward preservation & /api/auth/upgrade-guest."
+    },
+    {
+      "id": "ECO-004",
+      "name": "Companion scout drones & promo redeem codes",
+      "category": "Economy",
+      "priority": "P1",
+      "purpose": "Non-P2W orbiting holographic drone pets & single-use promotional reward codes.",
+      "ux": "Acquire/deploy 3D companion drones in Loadout & claim verified codes (HEROES2026, CYBERDRONE) via server ledger.",
+      "tech": "player_pets, redeem_codes, redeem_claims in Migration v6; buildPetDrone orbiting hero in Three.js.",
+      "frontend": "client/js/ecosystem_ui.js, client/js/models.js, client/js/game.js",
+      "backend": "server/accounts.js, server/commerce.js, server/index.js",
+      "database": "player_pets, redeem_codes, redeem_claims, currency_ledger",
+      "network": "REST",
+      "assets": "procedural 3D octahedron+ring drone",
+      "deps": [
+        "DB-001"
+      ],
+      "security": "UNIQUE(code, user_id) claim guard + per-user rate limiter + currency_ledger audit entries",
+      "perf": "1 lightweight mesh per alive player",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/br-features.test.js + tests/integration/br-api.test.js",
+      "status": "implemented",
+      "evidence": "Verified atomic redeem_claims 409 duplicate guard and companion drone equipping in real DB + HTTP tests."
+    },
+    {
+      "id": "UI-006",
+      "name": "HUD Scale, Touch Opacity & Mobile Blueprint",
+      "category": "UX",
+      "priority": "P1",
+      "purpose": "Ergonomic HUD customization sliders for varied mobile/PC viewports plus full 11-section mobile BR blueprint.",
+      "ux": "Settings sliders scale abilities & touch overlay (75%–125% scale, 45%–100% opacity) saved cleanly to localStorage.",
+      "tech": "InputController.applyHudStyle + App.applyHudCustom + docs/MOBILE_BR_PRODUCT_BLUEPRINT.md.",
+      "frontend": "client/index.html, client/js/main.js, client/js/input.js, client/css/main.css",
+      "backend": "none",
+      "database": "client localStorage",
+      "network": "none",
+      "assets": "none",
+      "deps": [
+        "ENG-001"
+      ],
+      "security": "n/a",
+      "perf": "CSS transform/opacity only",
+      "platforms": [
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/ui/a11y.test.mjs + tests/ui/ecosystem-ui.test.mjs",
+      "status": "implemented",
+      "evidence": "HUD sliders persisted and responsive mobile CSS verified across 375x812 and 1440x900 viewports."
+    },
+    {
+      "id": "OPS-001",
+      "name": "Remote config, feature flags & emergency kill switches",
+      "category": "Ops",
+      "priority": "P1",
+      "purpose": "Live-ops control plane without shipping new app builds.",
+      "ux": "Staff panel toggles feature kill switches and broadcasts announcements to Command Center banner.",
+      "tech": "remote_config, feature_flags, announcements (Migration v7) + InternalsService semver min-version check.",
+      "frontend": "client/js/ecosystem_ui.js, client/index.html",
+      "backend": "server/internals.js, server/index.js",
+      "database": "remote_config, feature_flags, announcements",
+      "network": "REST /api/config/runtime + WS lobby gate",
+      "assets": "none",
+      "deps": [
+        "DB-001"
+      ],
+      "security": "Staff RBAC strictly enforced on mutations + admin_audit_logs",
+      "perf": "negligible indexed lookups",
+      "platforms": [
+        "Server",
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/internals.test.js + tests/integration/br-api.test.js",
+      "status": "implemented",
+      "evidence": "Unit & HTTP integration tests verify semver compatibility, kill-switch enforcement and staff RBAC."
+    },
+    {
+      "id": "OPS-002",
+      "name": "Reward mailbox, GM compensation & moderation filter",
+      "category": "Ops",
+      "priority": "P1",
+      "purpose": "Idempotent outage compensation, 360-degree GM player inspection, and callsign/chat moderation.",
+      "ux": "Command Center mailbox lets players claim credits/tokens/pets once; staff can inspect or temp-ban accounts.",
+      "tech": "player_mail claim-once transaction, currency_ledger sync, shared/moderation.js homoglyph/Zalgo filter & expiring bans.",
+      "frontend": "client/js/ecosystem_ui.js (#home-mailbox)",
+      "backend": "server/internals.js, shared/moderation.js, server/accounts.js",
+      "database": "player_mail, users.ban_expires_at, client_telemetry",
+      "network": "REST /api/mail + /api/admin/*",
+      "assets": "none",
+      "deps": [
+        "AUTH-001",
+        "DB-001"
+      ],
+      "security": "Double-claim rejected with 409; toxic/reserved names rejected; expired bans auto-lifted safely",
+      "perf": "negligible",
+      "platforms": [
+        "Server",
+        "PC-Web",
+        "Mobile-Web"
+      ],
+      "testing": "tests/unit/internals.test.js",
+      "status": "implemented",
+      "evidence": "Unit tests prove atomic mail claim, duplicate 409 rejection, Zalgo/homoglyph rejection & room desync telemetry."
+    }
+  ]
+}

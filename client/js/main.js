@@ -1,0 +1,702 @@
+/**
+ * INFINITE HEROES: Main app orchestration
+ * ----------------------------------------
+ * Wires together: auth → hub UI → lobby/networking → gameplay → results.
+ * Keeps game logic in game.js, UI rendering in ui.js, net in net.js.
+ */
+
+import { Net } from './net.js';
+import { AudioEngine } from './audio.js';
+import { GameClient } from './game.js';
+import { InputController } from './input.js';
+import { UI } from './ui.js';
+import { RealmController } from './realm.js';
+import { initA11yControls, announce } from './a11y.js';
+import { HEROES, MISSIONS, PROGRESSION, GAME } from '../../shared/content.js';
+
+class App {
+  constructor() {
+    this.net = new Net();
+    this.audio = new AudioEngine();
+    this.ui = new UI(this);
+    this.game = new GameClient(document.getElementById('game-canvas'), this.audio);
+    this.input = new InputController(document.getElementById('game-canvas'), this);
+    this.game.inputRef = this.input;
+    this.realm = new RealmController(this);
+    this.game.onRealmEvent = (ev) => this.realm.handleEvent(ev);
+    this.profile = null;
+    this.currentView = 'home';
+    this.selectedHero = 'vector_warden';
+    this.inMission = false;
+    this.paused = false;
+    this.lobby = null;
+    this.settings = this.loadSettings();
+    this.matchmaking = false;
+    this.resultPayload = null;
+    this.lastAckedSeq = 0;
+    this.inputInterval = null;
+
+    this.bindNetEvents();
+    this.bindUI();
+    this.checkServer();
+    this.game.setGraphics(this.settings.graphics);
+    this.game.showFps = this.settings.showFps;
+    this.applyHudCustom();
+    this.rendererLoop();
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  }
+
+  /* ------------------------------ settings ------------------------------ */
+
+  loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ih_settings') || 'null') || {};
+      return { graphics: 'high', sensitivity: 1.2, volume: 0.7, showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95, ...saved };
+    } catch {
+      return { graphics: 'high', sensitivity: 1.2, volume: 0.7, showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95 };
+    }
+  }
+
+  saveSettings() {
+    localStorage.setItem('ih_settings', JSON.stringify(this.settings));
+  }
+
+  applyHudCustom() {
+    const scale = this.settings.hudScale || 1;
+    const opacity = this.settings.hudOpacity ?? 0.95;
+    this.input?.applyHudStyle?.({ scale, opacity });
+    const ab = document.querySelector('.hud-abilities');
+    const mm = document.querySelector('.hud-minimap');
+    if (ab) { ab.style.opacity = String(opacity); ab.style.transform = `scale(${scale})`; ab.style.transformOrigin = 'bottom right'; }
+    if (mm) { mm.style.opacity = String(opacity); }
+  }
+
+  /* ------------------------------ boot ------------------------------ */
+
+  async checkServer() {
+    const dot = document.getElementById('srv-dot');
+    const status = document.getElementById('srv-status');
+    try {
+      const health = await this.net.api('/api/health');
+      dot.className = 'dot online';
+      status.textContent = `Services online · ${health.lobbies} ${health.lobbies === 1 ? 'lobby' : 'lobbies'} · ${health.queue} in queue`;
+      document.getElementById('build-tag').textContent = `v${health.version} · PROTOCOL ${health.protocol}`;
+    } catch {
+      dot.className = 'dot offline';
+      status.textContent = 'Services unreachable: check the server';
+    }
+  }
+
+  /* ------------------------------ input actions (called by InputController) ------------------------------ */
+
+  lightAttack() {
+    if (!this.inMission || this.paused) return;
+    this.net.sendAction({ type: 'light' });
+    const me = this.game.actors.get(String(this.game.myId));
+    if (me) { me.animState = 'attack_light'; me.attackElapsed = 0; me.attackArm = Math.random() < 0.5 ? 'left' : 'right'; }
+    this.audio.hitLight();
+  }
+
+  heavyAttack() {
+    if (!this.inMission || this.paused) return;
+    this.net.sendAction({ type: 'heavy' });
+    const me = this.game.actors.get(String(this.game.myId));
+    if (me) { me.animState = 'attack_heavy'; me.attackElapsed = 0; }
+    this.audio.hitHeavy();
+  }
+
+  castAbility(slot) {
+    if (!this.inMission || this.paused) return;
+    const me = this.game.actors.get(String(this.game.myId));
+    if (me) { me.animState = 'cast'; me.castElapsed = 0; }
+    this.net.sendAction({ type: 'ability', slot });
+  }
+
+  deployCover() {
+    if (!this.inMission || this.paused) return;
+    this.net.sendAction({ type: 'deploy_cover' });
+  }
+
+  interactOrAbility2() {
+    // The 'E' key is shared: interact with an objective if one is in range, else cast ability 2
+    if (this.game.interactTargetId) {
+      this.net.sendAction({ type: 'interact' });
+    } else {
+      this.castAbility('ability2');
+    }
+  }
+
+  doJump() {
+    if (!this.inMission) return;
+    this.net.sendInput({ ...this.currentInput(), jump: true });
+  }
+
+  doDodge() {
+    if (!this.inMission) return;
+    this.net.sendInput({ ...this.currentInput(), dodge: true });
+    const me = this.game.actors.get(String(this.game.myId));
+    if (me) { me.animState = 'dodge'; me.dodgeTimer = 0.3; }
+    this.audio.swing();
+  }
+
+  beginBlock() { if (this.inMission) this.net.sendAction({ type: 'block', value: true }); }
+  endBlock() { if (this.inMission) this.net.sendAction({ type: 'block', value: false }); }
+
+  cycleLockOn() {
+    if (!this.inMission) return;
+    const ids = [...this.game.enemies.keys()].filter((id) => this.game.enemies.get(id).hp > 0);
+    if (this.game.bossActor && this.game.bossActor.hp > 0) ids.unshift('boss_grimslate');
+    if (!ids.length) { this.game.lockedId = null; return; }
+    const idx = ids.indexOf(this.game.lockedId);
+    this.game.lockedId = ids[(idx + 1) % ids.length];
+    document.getElementById('lock-reticle').classList.add('active');
+  }
+
+  toggleChat(open) {
+    const box = document.getElementById('chat-box');
+    const input = document.getElementById('chat-input');
+    box.classList.toggle('open', open);
+    this.input.chatOpen = open;
+    if (open) { input.value = ''; input.focus(); }
+    else input.blur();
+  }
+
+  togglePause() {
+    if (!this.inMission) return;
+    this.paused = !this.paused;
+    document.getElementById('pause-menu').classList.toggle('active', this.paused);
+    this.input.enabled = !this.paused;
+    if (this.paused) this.input.exitPointerLock();
+  }
+
+  toggleMute() {
+    this.settings.volume = this.settings.volume > 0 ? 0 : 0.7;
+    this.audio.setVolume(this.settings.volume);
+    this.ui.toast(this.settings.volume > 0 ? 'Audio on' : 'Audio muted');
+    this.saveSettings();
+  }
+
+  cycleWeather() {
+    this.settings.weather = !this.settings.weather;
+    if (this.game.world) this.game.world.setWeather(this.settings.weather ? 'rain' : null);
+    this.ui.toast(this.settings.weather ? 'Weather on' : 'Weather off');
+    this.saveSettings();
+  }
+
+  emote(name) { this.net.send('emote', { emote: name }); }
+
+  currentInput() {
+    const mv = this.input.getMoveVector();
+    return { mx: mv.x, mz: mv.z, yaw: this.input.getYaw(), sprint: this.input.isSprinting() };
+  }
+
+  /* ------------------------------ render loop (input pump + hud) ------------------------------ */
+
+  rendererLoop() {
+    // Input/net pump is DECOUPLED from the render loop so control latency stays
+    // at 20 Hz even if the renderer drops frames (e.g. weak GPU / software GL).
+    this._inputTimer = setInterval(() => {
+      if (!this.inMission || this.paused || !this.net.connected) return;
+      this.input.update(1 / 20);
+      this.net.sendInput(this.currentInput());
+    }, 50);
+
+    // HUD refresh at 15 Hz (independent of render + input)
+    this._hudTimer = setInterval(() => {
+      if (!this.inMission || !this.game.hudState) return;
+      this.ui.updateHud(this.game, this.net);
+      // The realm panel is driven from the same authoritative snapshot.
+      if (this.game.hudState?.realm) this.realm.update(this.game.hudState);
+    }, 66);
+  }
+
+  /* ------------------------------ net event wiring ------------------------------ */
+
+  bindNetEvents() {
+    this.net.onStatusChange = (connected) => {
+      document.getElementById('conn-banner').classList.toggle('active', !connected && this.inMission);
+    };
+
+    this.net.on('welcome', (msg) => {
+      this.profile = msg.profile;
+      this.ui.renderProfile(this.profile);
+      if (msg.profile) {
+        const owned = msg.profile.heroes.filter((h) => h.unlocked);
+        if (owned.length && !owned.some((h) => h.heroId === this.selectedHero)) this.selectedHero = owned[0].heroId;
+      }
+      this.ui.showScreen('hub');
+      this.game.setGraphics(this.settings.graphics);
+      this.ui.showView('home');
+    });
+
+    this.net.on('lobby_state', (msg) => {
+      this.lobby = msg.lobby;
+      this.ui.renderLobby(msg.lobby);
+    });
+
+    this.net.on('match_found', (msg) => {
+      this.matchmaking = false;
+      this.lobby = msg.lobby;
+      const players = (msg.lobby?.members || []).map((m) => ({ userId: m.userId, username: m.username, heroId: m.heroId }));
+      // fallback: if lobby members lack hero info, use local
+      this.startMissionUI(msg.missionId, players, msg.joinInProgress);
+    });
+
+    this.net.on('snapshot', (msg) => {
+      if (!this.inMission) return;
+      this.game.applySnapshot(msg.snapshot, msg.events);
+    });
+
+    this.net.on('result', (msg) => {
+      this.resultPayload = msg.result;
+      this.ui.showResults(msg.result, this.profile);
+    });
+
+    this.net.on('progression', (msg) => {
+      this.profile = msg.profile;
+      this.ui.renderProfile(this.profile);
+      this.ui.toast('Skill unlocked', 'good');
+      this.ui.renderSkills();
+    });
+
+    this.net.on('error', (msg) => {
+      this.ui.toast(msg.message || this.errorText(msg.error), 'error');
+      this.audio.uiError();
+      if (msg.error === 'lobby_not_found' || msg.error === 'lobby_full') this.matchmaking = false;
+    });
+
+    this.net.on('session_invalid', () => {
+      this.ui.toast('Session expired: please sign in again', 'error');
+      this.net.logout();
+      this.ui.showScreen('splash');
+    });
+
+    this.net.on('reconnecting', () => {
+      document.getElementById('conn-banner').classList.add('active');
+      document.getElementById('conn-banner').textContent = `Reconnecting to server… (attempt ${this.net.reconnectAttempts})`;
+    });
+
+    this.net.on('hero_equipped', () => {});
+
+    this.net.on('left_lobby', () => { this.lobby = null; this.ui.renderLobby(null); });
+  }
+
+  errorText(code) {
+    return {
+      lobby_not_found: 'That lobby code does not exist.',
+      lobby_full: 'That lobby is full (4/4).',
+      hero_locked: 'That hero is still locked.',
+      not_host: 'Only the squad leader can deploy.',
+      heroes_not_picked: 'Every player must pick a hero first.',
+      rate_limited: 'Slow down a moment.',
+      unauthorized: 'Please sign in again.',
+    }[code] || 'Something went wrong.';
+  }
+
+  /* ------------------------------ UI wiring ------------------------------ */
+
+  bindUI() {
+    const setAuthTab = (tabName) => {
+      const isReg = tabName === 'register';
+      document.querySelectorAll('.auth-tab').forEach((t) => {
+        const active = t.dataset.tab === tabName;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      document.getElementById('email-field').style.display = isReg ? 'block' : 'none';
+      document.getElementById('auth-submit').textContent = isReg ? 'Create Account' : 'Sign In';
+      document.getElementById('auth-password').autocomplete = isReg ? 'new-password' : 'current-password';
+    };
+
+    // Auth tabs
+    document.querySelectorAll('.auth-tab').forEach((tab) => {
+      tab.addEventListener('click', () => setAuthTab(tab.dataset.tab));
+    });
+
+    document.getElementById('auth-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('auth-submit');
+      const errEl = document.getElementById('auth-error');
+      errEl.textContent = '';
+      const username = document.getElementById('auth-username').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const email = document.getElementById('auth-email').value.trim();
+      const isReg = document.querySelector('.auth-tab.active').dataset.tab === 'register';
+      btn.disabled = true;
+      btn.textContent = 'Working…';
+      try {
+        this.audio.init();
+        this.audio.resume();
+        if (isReg) await this.net.register(username, password, email);
+        else await this.net.login(username, password);
+        await this.net.connect();
+      } catch (err) {
+        errEl.textContent = err.message || 'Authentication failed';
+        this.audio.uiError();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = isReg ? 'Create Account' : 'Sign In';
+      }
+    });
+
+    document.getElementById('guest-login-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('guest-login-btn');
+      const errEl = document.getElementById('auth-error');
+      errEl.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Entering as Guest…';
+      try {
+        this.audio.init();
+        this.audio.resume();
+        await this.net.guestLogin();
+        await this.net.connect();
+      } catch (err) {
+        errEl.textContent = err.message || 'Guest access failed';
+        this.audio.uiError();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Guest Access (Instant Play)';
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      this.net.api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      this.net.logout();
+      this.profile = null;
+      this.game.stopMission();
+      setAuthTab('login');
+      document.getElementById('auth-password').value = '';
+      document.getElementById('auth-error').textContent = '';
+      this.ui.showScreen('splash');
+      this.audio.uiClick();
+    });
+
+    // Nav
+    document.querySelectorAll('.nav-item').forEach((item) => {
+      item.addEventListener('click', () => { this.audio.uiClick(); this.ui.showView(item.dataset.view); });
+    });
+    document.querySelectorAll('[data-goto]').forEach((el) => {
+      el.addEventListener('click', () => { this.audio.uiClick(); this.ui.showView(el.dataset.goto); });
+    });
+
+    // Quick actions
+    document.getElementById('quick-matchmake').addEventListener('click', () => this.startMatchmaking());
+    document.getElementById('quick-training').addEventListener('click', () => this.startTraining());
+
+    // Lobby
+    document.getElementById('create-lobby').addEventListener('click', () => {
+      this.net.send('lobby_create', { missionId: 'hollow_signal', visibility: 'private' });
+    });
+    document.getElementById('join-by-code').addEventListener('click', () => {
+      const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+      if (!code) return this.ui.toast('Enter an invite code', 'warn');
+      this.net.send('lobby_join', { code });
+    });
+    document.getElementById('leave-lobby').addEventListener('click', () => this.net.send('lobby_leave'));
+    document.getElementById('copy-code').addEventListener('click', () => {
+      const code = document.getElementById('lobby-code').textContent;
+      if (code && code !== '------') { navigator.clipboard?.writeText(code); this.ui.toast('Invite code copied', 'good'); }
+    });
+    document.getElementById('deploy-btn').addEventListener('click', () => this.net.send('lobby_start'));
+    document.getElementById('matchmake-btn').addEventListener('click', () => this.startMatchmaking());
+
+    // Pause
+    document.getElementById('resume-btn').addEventListener('click', () => this.togglePause());
+    document.getElementById('pause-settings').addEventListener('click', () => { this.togglePause(); this.ui.showView('settings'); });
+    document.getElementById('abandon-btn').addEventListener('click', () => this.abandonMission());
+    document.getElementById('cancel-loading').addEventListener('click', () => {
+      this.matchmaking = false;
+      this.net.send('cancel_matchmake');
+      this.ui.showScreen('hub');
+    });
+
+    // Results
+    document.getElementById('result-continue').addEventListener('click', () => {
+      this.ui.showScreen('hub');
+      this.ui.showView('home');
+      this.refreshProfile();
+    });
+    document.getElementById('result-replay').addEventListener('click', () => {
+      this.resultPayload = null;
+      this.startMatchmaking();
+    });
+
+    // Accessibility preferences. Applied immediately (initA11yControls runs
+    // applyPrefs), and reduced motion is pushed into the renderer so camera shake
+    // and screen flash respond to it rather than merely stopping CSS transitions.
+    this.a11y = initA11yControls({
+      onChange: (prefs) => {
+        this.reduceMotion = prefs.reduceMotion;
+        if (this.game) this.game.reduceMotion = prefs.reduceMotion;
+        if (this.realm) this.realm.reduceMotion = prefs.reduceMotion;
+      },
+    });
+    this.reduceMotion = this.a11y.prefs.reduceMotion;
+    if (this.game) this.game.reduceMotion = this.reduceMotion;
+
+    // Settings
+    document.querySelectorAll('#gfx-preset button').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#gfx-preset button').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        this.settings.graphics = b.dataset.g;
+        this.game.setGraphics(b.dataset.g);
+        this.saveSettings();
+      });
+    });
+    document.getElementById('sens-slider').addEventListener('input', (e) => {
+      this.settings.sensitivity = +e.target.value;
+      this.input.setSensitivity(this.settings.sensitivity);
+      this.saveSettings();
+    });
+    document.getElementById('vol-slider').addEventListener('input', (e) => {
+      this.settings.volume = +e.target.value;
+      this.audio.setVolume(this.settings.volume);
+      this.saveSettings();
+    });
+    document.querySelectorAll('#fps-toggle button').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#fps-toggle button').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        this.settings.showFps = b.dataset.f === '1';
+        this.game.showFps = this.settings.showFps;
+        document.getElementById('fps-counter').style.display = this.settings.showFps ? 'block' : 'none';
+        this.saveSettings();
+      });
+    });
+    document.querySelectorAll('#weather-toggle button').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#weather-toggle button').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        this.settings.weather = b.dataset.w === '1';
+        this.saveSettings();
+      });
+    });
+    document.getElementById('hud-scale-slider')?.addEventListener('input', (e) => {
+      this.settings.hudScale = +e.target.value;
+      this.applyHudCustom();
+      this.saveSettings();
+    });
+    document.getElementById('hud-opacity-slider')?.addEventListener('input', (e) => {
+      this.settings.hudOpacity = +e.target.value;
+      this.applyHudCustom();
+      this.saveSettings();
+    });
+
+    // chat send in mission
+    const chatInput = document.getElementById('chat-input');
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const text = chatInput.value.trim();
+        if (text) this.net.send('chat', { text });
+        chatInput.value = '';
+        this.toggleChat(false);
+      }
+      if (e.key === 'Escape') this.toggleChat(false);
+    });
+
+    // Account security, privacy, data export, deletion & support tickets
+    document.getElementById('privacy-mode-sel')?.addEventListener('change', async (e) => {
+      try {
+        await this.net.api('/api/account/privacy', { method: 'POST', body: JSON.stringify({ privacyMode: e.target.value }) });
+        this.ui.toast('Privacy preference updated', 'good');
+      } catch (err) { this.ui.toast(err.message, 'error'); }
+    });
+    document.getElementById('pw-change-btn')?.addEventListener('click', async () => {
+      const currentPassword = document.getElementById('pw-cur').value;
+      const newPassword = document.getElementById('pw-new').value;
+      try {
+        const res = await this.net.api('/api/account/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
+        if (res.token) this.net.setToken(res.token);
+        document.getElementById('pw-cur').value = '';
+        document.getElementById('pw-new').value = '';
+        this.ui.toast('Passphrase updated & sessions rotated', 'good');
+      } catch (err) { this.ui.toast(err.message, 'error'); }
+    });
+    document.getElementById('export-data-btn')?.addEventListener('click', async () => {
+      try {
+        const data = await this.net.api('/api/account/export');
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `infinite-heroes-${this.profile?.username || 'export'}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        this.ui.toast('Account export downloaded', 'good');
+      } catch (err) { this.ui.toast(err.message, 'error'); }
+    });
+    document.getElementById('delete-account-btn')?.addEventListener('click', async () => {
+      const pw = window.prompt('Enter your passphrase to permanently delete your account:');
+      if (!pw) return;
+      try {
+        await this.net.api('/api/account', { method: 'DELETE', body: JSON.stringify({ password: pw }) });
+        this.net.logout();
+        this.profile = null;
+        this.ui.showScreen('splash');
+        this.ui.toast('Account deleted', 'warn');
+      } catch (err) { this.ui.toast(err.message, 'error'); }
+    });
+    document.getElementById('sup-submit-btn')?.addEventListener('click', async () => {
+      const subject = document.getElementById('sup-subject').value.trim();
+      const message = document.getElementById('sup-msg').value.trim();
+      try {
+        await this.net.api('/api/support/tickets', { method: 'POST', body: JSON.stringify({ category: 'general', subject, message }) });
+        document.getElementById('sup-subject').value = '';
+        document.getElementById('sup-msg').value = '';
+        this.ui.toast('Support ticket submitted', 'good');
+        this.ui.ecosystem.renderSettingsExtras();
+      } catch (err) { this.ui.toast(err.message, 'error'); }
+    });
+
+    // Terms of Service & Privacy Policy modal triggers
+    const openLegal = (kind) => {
+      const modal = document.getElementById('legal-modal');
+      const title = document.getElementById('legal-modal-title');
+      const body = document.getElementById('legal-modal-body');
+      if (!modal || !title || !body) return;
+      if (kind === 'privacy') {
+        title.textContent = 'Privacy Policy';
+        body.innerHTML = `
+          <p><strong>1. Data Collected:</strong> Account callsign, salted scrypt credential hash, match telemetry, gameplay progression, and optional email address. No biometric face data or third-party ad tracking SDKs are collected.</p>
+          <p class="mt-8"><strong>2. Player Rights (DSAR &amp; Deletion):</strong> Signed-in players may export all stored account data in JSON or permanently delete their account and sessions anytime in Settings.</p>
+          <p class="mt-8"><strong>3. Safety &amp; Security:</strong> Session tokens are stored strictly as SHA-256 hashes. Moderation reports and support logs are restricted to authorized operations staff.</p>`;
+      } else {
+        title.textContent = 'Terms of Service';
+        body.innerHTML = `
+          <p><strong>1. Fair Play &amp; Conduct:</strong> Speed manipulation, packet tampering, automation bots, reserved-staff impersonation, and harassment are prohibited and result in server-enforced suspension.</p>
+          <p class="mt-8"><strong>2. Virtual Economy &amp; Sandbox Notice:</strong> Gameplay Credits, Event Tokens, Battle Pass tiers, and promotional codes carry zero monetary cash value, cannot be withdrawn, and involve no wagering or paid random lootboxes.</p>
+          <p class="mt-8"><strong>3. Compliance:</strong> Original IP assets only. Under-18 operatives require parental consent before real-money billing is enabled in future commercial releases.</p>`;
+      }
+      modal.classList.add('active');
+    };
+    document.getElementById('open-tos-btn')?.addEventListener('click', (e) => { e.preventDefault(); openLegal('tos'); });
+    document.getElementById('hub-tos-link')?.addEventListener('click', (e) => { e.preventDefault(); openLegal('tos'); });
+    document.getElementById('settings-tos-btn')?.addEventListener('click', () => openLegal('tos'));
+    document.getElementById('open-privacy-btn')?.addEventListener('click', (e) => { e.preventDefault(); openLegal('privacy'); });
+    document.getElementById('hub-privacy-link')?.addEventListener('click', (e) => { e.preventDefault(); openLegal('privacy'); });
+    document.getElementById('settings-privacy-btn')?.addEventListener('click', () => openLegal('privacy'));
+    document.getElementById('legal-modal-close')?.addEventListener('click', () => {
+      document.getElementById('legal-modal')?.classList.remove('active');
+    });
+    if (window.location.pathname === '/terms' || window.location.pathname === '/tos') openLegal('tos');
+    if (window.location.pathname === '/privacy') openLegal('privacy');
+
+    // global audio gate
+    window.addEventListener('pointerdown', () => { this.audio.init(); this.audio.resume(); }, { once: true });
+  }
+
+  async refreshProfile() {
+    try {
+      this.profile = await this.net.api('/api/profile');
+      this.ui.renderProfile(this.profile);
+      this.ui.buildHeroCards();
+    } catch {}
+  }
+
+  /* ------------------------------ mission start ------------------------------ */
+
+  startMatchmaking() {
+    this.audio.init();
+    this.audio.resume();
+    this.matchmaking = true;
+    this.ui.showScreen('loading');
+    document.getElementById('loading-text').textContent = 'Matchmaking';
+    document.getElementById('loading-sub').textContent = 'Searching for squadmates on Hollow Signal…';
+    this.net.send('matchmake', { missionId: 'hollow_signal' });
+    // Fallback: if solo after 6s, start solo (solo is allowed)
+    this._mmTimer = setTimeout(() => {
+      if (this.matchmaking && this.net.connected) {
+        document.getElementById('loading-sub').textContent = 'No squadmates found: deploying solo…';
+        this.net.send('lobby_create', { missionId: 'hollow_signal', visibility: 'private' });
+        setTimeout(() => {
+          if (this.matchmaking) { this.net.send('pick_hero', { heroId: this.selectedHero }); setTimeout(() => this.net.send('lobby_start'), 250); }
+        }, 200);
+      }
+    }, 6000);
+  }
+
+  startTraining() {
+    this.audio.init(); this.audio.resume();
+    // Training runs purely client-side on the local simulation? No: training uses
+    // the same authoritative room in survival mode so abilities remain server-valid.
+    this.ui.toast('Training: deploying to Trial arena', 'good');
+    this.matchmaking = true;
+    this.ui.showScreen('loading');
+    document.getElementById('loading-text').textContent = 'Training Arena';
+    document.getElementById('loading-sub').textContent = 'Solo survival trial…';
+    this.net.send('lobby_create', { missionId: 'survival_trial', visibility: 'private' });
+    setTimeout(() => {
+      if (this.net.connected) { this.net.send('pick_hero', { heroId: this.selectedHero }); setTimeout(() => this.net.send('lobby_start'), 200); }
+    }, 250);
+  }
+
+  startMissionFromLobby() {
+    // Called when the user deploys from the lobby UI (hero must be picked first)
+    this.net.send('pick_hero', { heroId: this.selectedHero });
+    setTimeout(() => this.net.send('lobby_start'), 150);
+  }
+
+  startMissionUI(missionId, players, joinInProgress) {
+    clearTimeout(this._mmTimer);
+    this.inMission = true;
+    this.paused = false;
+    this.ui.showScreen(null); // hide all screens
+    this.game.stopMission();  // clears actors/snapshots (does NOT touch HUD class)
+    this.game.initRenderer();
+    document.getElementById('hud').classList.add('active');
+    if (!players.some((p) => String(p.userId) === String(this.profile.userId))) {
+      players.push({ userId: this.profile.userId, username: this.profile.username, heroId: this.selectedHero });
+    }
+    this.game.myId = this.profile.userId;
+    this.game.startMission({ missionId, myId: this.profile.userId, players });
+    this.game.missionEndCallback = (payload) => this.onMissionEnd(payload);
+    this.game.hudSync = (snap) => this.ui.syncHud(snap, this.game);
+    this.input.enabled = true;
+    this.input.setSensitivity(this.settings.sensitivity);
+    if (!('ontouchstart' in window)) this.input.requestPointerLock();
+    this.input.showTouch('ontouchstart' in window);
+    // configure ability names in HUD
+    this.ui.configureAbilityHud(this.selectedHero);
+    this.ui.toast(joinInProgress ? 'Joined mission in progress' : 'Mission deployed', 'good');
+    this.game.showCenterMessage(MISSIONS[missionId]?.name || 'MISSION START', '#5fc9ff');
+  }
+
+  onMissionEnd(payload) {
+    this.inMission = false;
+    this.input.enabled = false;
+    this.input.exitPointerLock();
+    this.input.showTouch(false);
+    document.getElementById('hud').classList.remove('active');
+    if (this.resultPayload) this.ui.showResults(this.resultPayload, this.profile);
+    else this.ui.showResults(payload, this.profile);
+    this.refreshProfile();
+  }
+
+  abandonMission() {
+    this.net.send('lobby_leave');
+    this.inMission = false;
+    this.paused = false;
+    this.input.enabled = false;
+    this.input.exitPointerLock();
+    document.getElementById('pause-menu').classList.remove('active');
+    document.getElementById('hud').classList.remove('active');
+    document.getElementById('downed-overlay').classList.remove('active');
+    this.game.stopMission();
+    this.ui.showScreen('hub');
+    this.ui.showView('home');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.app = new App();
+  // Restore session automatically if a token exists
+  if (window.app.net.token) {
+    window.app.net.api('/api/profile').then((profile) => {
+      window.app.profile = profile;
+      window.app.net.connect().catch(() => {});
+    }).catch(() => { window.app.net.setToken(null); });
+  }
+});

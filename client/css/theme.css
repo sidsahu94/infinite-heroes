@@ -1,0 +1,44 @@
+/* ==========================================================================
+   INFINITE HEROES - Sanctuary Navy-Slate & Brushed-Gold Theme
+   Crisp Chamfered Panels · Brushed-Gold Bevels · Zero Neon/Glass Slop
+   ========================================================================== */
+
+:root {
+  /* A. Deep Navy-Slate Elevation Layers */
+  --bg-void: #050912;
+  --bg-obsidian: #091120;
+  --bg-elevated: #101C33;
+  --bg-glass: #0B1528;
+  --border-hairline: rgba(200, 155, 60, 0.28);
+  --border-specular: rgba(231, 196, 109, 0.56);
+
+  /* B. Brand & Class Accents */
+  --accent-aurora-cyan: #38BDF8;
+  --accent-emerald-pulse: #10B981;
+  --accent-sovereign-gold: #D4A13E;
+  --accent-crimson-flare: #E11D48;
+  --accent-astral-violet: #D97706;
+  --accent-solar-amber: #EA580C;
+
+  /* C. Item Rarity Solid Tones */
+  --rarity-common: #64748B;
+  --rarity-uncommon: #10B981;
+  --rarity-rare: #0284C7;
+  --rarity-epic: #D97706;
+  --rarity-legendary: #D4A13E;
+  --rarity-mythic: #EAB308;
+
+  /* D. Timing Curves */
+  --ease-drawer: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+.obsidian-glass {
+  background: var(--bg-glass);
+  border: 1px solid var(--border-hairline);
+  border-top-color: var(--border-specular);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

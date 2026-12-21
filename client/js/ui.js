@@ -1,0 +1,1223 @@
+/**
+ * INFINITE HEROES: UI layer
+ * --------------------------
+ * Renders every screen: hub, hero selection (with live 3D previews), missions,
+ * lobby, skills, cosmetics, records, settings, HUD, results.
+ * Pure DOM + Three.js preview canvases. No fake data: everything renders from
+ * the authenticated profile returned by the server.
+ */
+
+import * as THREE from '../vendor/three/three.module.js';
+import { HEROES, HERO_LIST, MISSIONS, PROGRESSION } from '../../shared/content.js';
+import { DISTRICT_ZONES } from '../../shared/world.js';
+import { COSMETIC_CATALOG, RARITY_COLORS, numToHex } from '../../shared/customization.js';
+import { buildHero } from './models.js';
+import { announce as announceView } from './a11y.js';
+import { EcosystemUI } from './ecosystem_ui.js';
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+export class UI {
+  constructor(app) {
+    this.app = app;
+    this.previewRenderers = [];
+    this.previewAnimId = null;
+    this.currentHeroForSkills = null;
+    this.hudCache = {};
+    this.ecosystem = new EcosystemUI(app, this);
+  }
+
+  /* ------------------------------ screen helpers ------------------------------ */
+
+  showScreen(name) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    if (name) document.getElementById(`screen-${name}`)?.classList.add('active');
+    if (name === 'hub') this.startShowcase();
+  }
+
+  showView(view) {
+    document.querySelectorAll('.nav-item').forEach((n) => {
+      const isCurrent = n.dataset.view === view;
+      n.classList.toggle('active', isCurrent);
+      // aria-current tells a screen reader which destination is the active one -
+      // the visual `.active` class is invisible to assistive technology.
+      if (isCurrent) n.setAttribute('aria-current', 'page');
+      else n.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
+    const hubMain = document.querySelector('.hub-main');
+    if (hubMain) hubMain.scrollTop = 0;
+    this.app.currentView = view;
+    // Announce the view change so screen-reader users know navigation happened.
+    const heading = document.querySelector(`#view-${view} .view-head h2`);
+    if (heading) announceView(heading.textContent.trim());
+    if (view === 'home' || view === 'heroes' || view === 'loadout') this.setShowcaseCamera?.(view);
+    if (view === 'heroes') { this.buildHeroCards(); this.ecosystem.renderCustomizer(); }
+    if (view === 'loadout') this.ecosystem.renderLoadoutView();
+    if (view === 'missions') { this.ecosystem.renderBiomeSelector(); this.renderMissions(); }
+    // Only create a squad if we are not already in one (otherwise we would eject our squadmates)
+    if (view === 'lobby' && !this.app.lobby) this.app.net.send('lobby_create', { missionId: 'hollow_signal', biome: this.ecosystem.selectedBiome, visibility: 'private' });
+    if (view === 'skills') this.renderSkills();
+    if (view === 'cosmetics') this.renderCosmetics();
+    if (view === 'rewards') this.renderRewards();
+    if (view !== 'rewards' && this._dailyTimer) { clearInterval(this._dailyTimer); this._dailyTimer = null; }
+    if (view === 'social') this.ecosystem.renderSocialView();
+    if (view === 'hq') this.ecosystem.renderHqView();
+    if (view === 'creator') this.ecosystem.renderCreatorView();
+    if (view === 'records') this.renderRecords();
+    if (view === 'settings') this.ecosystem.renderSettingsExtras();
+    if (view === 'home') { this.renderHome(); this.ecosystem.renderDailyMissions(); }
+  }
+
+  toast(message, kind = '') {
+    const layer = document.getElementById('toast-layer');
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = message;
+    layer.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 300); }, 3200);
+  }
+
+  /* ------------------------------ profile ------------------------------ */
+
+  renderProfile(profile) {
+    if (!profile) return;
+    const ring = document.getElementById('level-ring');
+    const pct = Math.round((profile.xp / profile.xpToNext) * 100);
+    ring.style.setProperty('--p', `${pct}%`);
+    document.getElementById('level-num').textContent = profile.level;
+    document.getElementById('hub-username').textContent = profile.username;
+    document.getElementById('hub-xp').textContent = `${profile.xp.toLocaleString()} / ${profile.xpToNext.toLocaleString()} XP · ${profile.credits.toLocaleString()} CR`;
+    const rankChip = document.getElementById('hub-rank-chip');
+    if (rankChip) rankChip.textContent = `${(profile.rating?.tier?.name || 'Bronze').toUpperCase()} · ${profile.rating?.rating ?? 1000}`;
+    const curChip = document.getElementById('hub-currency-chip');
+    if (curChip) curChip.textContent = `${profile.credits.toLocaleString()} CR · ${profile.tokens ?? 0} TKN`;
+    this.renderHome();
+  }
+
+  renderHome() {
+    const p = this.app.profile;
+    if (!p) return;
+    const prog = document.getElementById('home-progress');
+    prog.innerHTML = `
+      <div class="stat-row"><span class="k">Account Level</span><span class="v">${p.level}</span></div>
+      <div class="stat-row"><span class="k">Total XP Earned</span><span class="v">${p.totalXp.toLocaleString()}</span></div>
+      <div class="stat-row"><span class="k">Missions Completed</span><span class="v">${p.stats.missionsCompleted}</span></div>
+      <div class="stat-row"><span class="k">Titan Kills</span><span class="v">${p.stats.bossKills}</span></div>
+      <div class="stat-row"><span class="k">Hostiles Neutralised</span><span class="v">${p.stats.enemiesDefeated}</span></div>
+    `;
+    const hist = document.getElementById('home-history');
+    this.app.net.api('/api/match-history').then((rows) => {
+      if (!rows.length) {
+        hist.innerHTML = `<div class="empty-state" style="padding:30px"><p style="font-size:13px;color:var(--text-faint)">No operations logged yet. Deploy to Sector 9.</p></div>`;
+        return;
+      }
+      hist.innerHTML = rows.slice(0, 3).map((r) => `
+        <div class="stat-row">
+          <span class="k">${MISSIONS[r.mission_id]?.name || r.mission_id}</span>
+          <span class="v ${r.result === 'victory' ? 'text-good' : 'text-danger'}">${r.result.toUpperCase()} · +${r.xp_awarded} XP</span>
+        </div>`).join('');
+    }).catch(() => { hist.innerHTML = ''; });
+
+    // Daily operations + Battle Pass strip (live data from the same reward path)
+    const dailyEl = document.getElementById('home-daily');
+    if (dailyEl) {
+      this.app.net.api('/api/missions/daily').then((daily) => {
+        if (!dailyEl.isConnected) return;
+        dailyEl.innerHTML = daily.missions.map((m) => {
+          const right = m.claimed
+            ? '<span class="chip good">Claimed</span>'
+            : m.complete
+              ? `<span class="chip ion">Ready to claim</span>`
+              : `<span class="chip">${m.progress}/${m.target}</span>`;
+          return `<div class="stat-row"><span class="k">${m.title}</span><span class="v" style="display:flex;gap:8px;align-items:center">${right}</span></div>`;
+        }).join('');
+        this.app.net.api('/api/battlepass').then((bp) => {
+          const bpEl = document.getElementById('home-bp');
+          if (bpEl?.isConnected) {
+            bpEl.textContent = `${bp.seasonName}: Tier ${bp.currentTier}/${bp.tiers.length} · ${bp.bpXp.toLocaleString()} BP XP${bp.premiumUnlocked ? ' · Premium active' : ''}`;
+          }
+        }).catch(() => {});
+      }).catch(() => { if (dailyEl.isConnected) dailyEl.innerHTML = ''; });
+    }
+
+    // Showcase + Quick Hero Squad Strip
+    const hero = HEROES[this.app.selectedHero];
+    if (hero) {
+      document.getElementById('sc-role').textContent = hero.role;
+      document.getElementById('sc-name').textContent = hero.name;
+      document.getElementById('sc-tagline').textContent = hero.tagline;
+    }
+    const strip = document.getElementById('sc-squad-strip');
+    if (strip) {
+      const owned = new Set((p.heroes || []).filter((h) => h.unlocked).map((h) => h.heroId));
+      strip.innerHTML = HERO_LIST.map((h) => {
+        const unlocked = owned.has(h.id) || h.unlockLevel <= (p.level || 1);
+        const hProg = (p.heroes || []).find((x) => x.heroId === h.id);
+        const active = this.app.selectedHero === h.id;
+        return `
+          <button type="button" class="squad-tile ${active ? 'active' : ''}" data-pick-home-hero="${h.id}" ${unlocked ? '' : 'disabled'}>
+            <span class="st-role">${esc(h.role)}</span>
+            <span class="st-name">${esc(h.name)}</span>
+            <span class="st-lvl">${unlocked ? `LVL ${hProg?.level || 1}` : `LOCKED LVL ${h.unlockLevel}`}</span>
+          </button>`;
+      }).join('') + `<button type="button" class="squad-tile add-slot" data-goto="lobby">+ SQUAD LOBBY</button>`;
+      strip.querySelectorAll('[data-pick-home-hero]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.app.audio.uiClick();
+          this.app.selectHero(btn.dataset.pickHomeHero);
+          this.renderHome();
+        });
+      });
+      strip.querySelectorAll('[data-goto]').forEach((btn) => {
+        btn.addEventListener('click', () => { this.app.audio.uiClick(); this.showView(btn.dataset.goto); });
+      });
+    }
+  }
+
+  /* ------------------------------ 3D showcase ------------------------------ */
+
+  startShowcase() {
+    const container = document.getElementById('showcase-preview');
+    if (!container || container.dataset.built) return;
+    container.dataset.built = '1';
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+    container.insertBefore(canvas, container.firstChild);
+
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
+    cam.position.set(0, 1.5, 4.6); cam.lookAt(0, 1.35, 0);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+    scene.add(new THREE.HemisphereLight(0x9beeff, 0x0b0d12, 1.8));
+    const key = new THREE.DirectionalLight(0xffe9bf, 2.4); key.position.set(3, 6, 4); scene.add(key);
+    const rim = new THREE.DirectionalLight(0x00e5ff, 2.2); rim.position.set(-4, 3, -3); scene.add(rim);
+    const heroSpot = new THREE.PointLight(0x00e5ff, 3.2, 8, 2); heroSpot.position.set(0, 3.1, 1.2); scene.add(heroSpot);
+
+    // L_MainLobby_Hangar turntable + volumetric beam + rotating telemetry rings + atmospheric embers
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.62, 0.08, 48), new THREE.MeshStandardMaterial({ color: 0x0e141b, metalness: 0.88, roughness: 0.28 }));
+    disc.position.y = 0; scene.add(disc);
+    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.66, 1.82, 0.06, 48), new THREE.MeshStandardMaterial({ color: 0x080b10, metalness: 0.92, roughness: 0.22 }));
+    basePlinth.position.y = -0.07; scene.add(basePlinth);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.46, 0.024, 8, 64), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.05; scene.add(ring);
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.015, 8, 48), new THREE.MeshBasicMaterial({ color: 0xf5c451 }));
+    innerRing.rotation.x = Math.PI / 2; innerRing.position.y = 0.052; scene.add(innerRing);
+    const runicRing = new THREE.Mesh(new THREE.RingGeometry(1.58, 1.72, 24), new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.45, wireframe: true }));
+    runicRing.rotation.x = -Math.PI / 2; runicRing.position.y = 0.02; scene.add(runicRing);
+    const volBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 1.55, 3.6, 28, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    volBeam.position.y = 1.85; scene.add(volBeam);
+
+    // Sanctuary Citadel Portal Arch + Brushed-Gold Pillars + Floating Crystals
+    const archMat = new THREE.MeshStandardMaterial({ color: 0x162238, metalness: 0.72, roughness: 0.36 });
+    const archGoldMat = new THREE.MeshStandardMaterial({ color: 0xd4a13e, emissive: 0x7c5312, emissiveIntensity: 0.5, metalness: 0.88, roughness: 0.28 });
+    const portalArch = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.09, 10, 48, Math.PI), archMat);
+    portalArch.position.set(0, 1.5, -2.15); scene.add(portalArch);
+    const portalGoldRim = new THREE.Mesh(new THREE.TorusGeometry(2.04, 0.035, 8, 48), archGoldMat);
+    portalGoldRim.position.set(0, 1.5, -2.12); scene.add(portalGoldRim);
+    for (const px of [-2.15, 2.15]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.2, 8), archMat);
+      col.position.set(px, 1.5, -2.15); scene.add(col);
+      const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.6 }));
+      cap.position.set(px, 3.35, -2.15); scene.add(cap);
+    }
+
+    // Subtle studio ember particles inside the turntable volume
+    const pCount = 72;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 0.4 + Math.random() * 1.4;
+      pPos[i * 3] = Math.cos(ang) * rad;
+      pPos[i * 3 + 1] = Math.random() * 2.8;
+      pPos[i * 3 + 2] = Math.sin(ang) * rad;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({ color: 0xd4a13e, size: 0.028, transparent: true, opacity: 0.65 });
+    const particles = new THREE.Points(pGeo, pMat);
+    scene.add(particles);
+
+    const heroGroup = new THREE.Group();
+    scene.add(heroGroup);
+
+    let current = null;
+    let arrivalAge = 0;
+    const build = () => {
+      if (current) heroGroup.remove(current);
+      const hero = HEROES[this.app.selectedHero];
+      const { root } = buildHero(hero.id, hero.colors, this.appearanceFor(hero.id));
+      const accentHex = hero.colors?.glow ?? 0x00e5ff;
+      rim.color.setHex(accentHex);
+      heroSpot.color.setHex(accentHex);
+      ring.material.color.setHex(accentHex);
+      volBeam.material.color.setHex(accentHex);
+      root.scale.setScalar(0.92);
+      arrivalAge = 1.0;
+      current = root;
+      heroGroup.add(root);
+    };
+    build();
+    this.showcaseBuild = build;
+
+    // 0.65s cubic spline camera blend presets (Play vs Heroes vs Loadout)
+    const camPos = new THREE.Vector3(0.15, 1.55, 4.7);
+    const camLook = new THREE.Vector3(0, 1.32, 0);
+    const targetCamPos = camPos.clone();
+    const targetCamLook = camLook.clone();
+    this.setShowcaseCamera = (mode) => {
+      if (mode === 'heroes') { targetCamPos.set(0.0, 1.25, 3.5); targetCamLook.set(0, 1.42, 0); }
+      else if (mode === 'loadout') { targetCamPos.set(1.25, 1.58, 3.3); targetCamLook.set(0, 1.34, 0); }
+      else { targetCamPos.set(0.15, 1.55, 4.7); targetCamLook.set(0, 1.32, 0); }
+      container.querySelectorAll('.sc-cam-btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === (mode || 'home')));
+    };
+    container.querySelectorAll('.sc-cam-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.setShowcaseCamera(btn.dataset.cam);
+      });
+    });
+
+    let lastW = 0, lastH = 0;
+    const resize = () => {
+      const w = container.clientWidth, h = container.clientHeight;
+      if (w === 0 || (w === lastW && h === lastH)) return;
+      lastW = w; lastH = h;
+      renderer.setSize(w, h);
+      cam.aspect = w / h; cam.updateProjectionMatrix();
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    let dragRot = 0;
+    let dragging = false;
+    let lastX = 0;
+    container.style.cursor = 'grab';
+    container.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; container.style.cursor = 'grabbing'; });
+    window.addEventListener('pointermove', (e) => { if (dragging) { dragRot += (e.clientX - lastX) * 0.012; lastX = e.clientX; } });
+    window.addEventListener('pointerup', () => { dragging = false; container.style.cursor = 'grab'; });
+
+    let t = 0;
+    const animate = () => {
+      requestAnimationFrame(animate);
+      if (!document.getElementById('screen-hub').classList.contains('active')) return;
+      if (!document.getElementById('view-home').classList.contains('active')
+          && !document.getElementById('view-heroes').classList.contains('active')
+          && !document.getElementById('view-loadout').classList.contains('active')) return;
+      t += 0.016;
+      resize();
+      // Smooth 0.65s cubic spline camera blend
+      camPos.lerp(targetCamPos, 0.09);
+      camLook.lerp(targetCamLook, 0.09);
+      cam.position.copy(camPos);
+      cam.lookAt(camLook);
+
+      runicRing.rotation.z = t * 0.25;
+      innerRing.rotation.z = -t * 0.35;
+      portalGoldRim.rotation.z = t * 0.14;
+      if (!this.app.reduceMotion) {
+        const arr = particles.geometry.attributes.position.array;
+        for (let i = 0; i < pCount; i++) {
+          arr[i * 3 + 1] += 0.004;
+          if (arr[i * 3 + 1] > 2.8) arr[i * 3 + 1] = 0.05;
+        }
+        particles.geometry.attributes.position.needsUpdate = true;
+      }
+      heroGroup.rotation.y = dragRot + (this.app.reduceMotion ? 0 : Math.sin(t * 0.35) * 0.35);
+      if (current) {
+        if (arrivalAge > 0) {
+          arrivalAge = Math.max(0, arrivalAge - 0.04);
+          const s = 1.0 - arrivalAge * 0.08;
+          current.scale.setScalar(s);
+        }
+        // idle breathing bob
+        current.userData.parts.hips.position.y = 0.95 + Math.sin(t * 1.5) * 0.02;
+        current.userData.parts.armR.rotation.z = -0.1 + Math.sin(t * 1.2) * 0.04;
+        current.userData.parts.head.rotation.y = Math.sin(t * 0.6) * 0.25;
+      }
+      renderer.render(scene, cam);
+    };
+    animate();
+  }
+
+  refreshShowcase() {
+    if (this.showcaseBuild) this.showcaseBuild();
+  }
+
+  /* ------------------------------ hero roster ------------------------------ */
+
+  buildHeroCards() {
+    const grid = document.getElementById('hero-grid');
+    if (!grid) return;
+    const profile = this.app.profile;
+    const owned = new Set((profile?.heroes || []).filter((h) => h.unlocked).map((h) => h.heroId));
+    grid.innerHTML = '';
+    for (const hero of HERO_LIST) {
+      const isOwned = owned.has(hero.id) || hero.unlockLevel <= (profile?.level || 1);
+      const isSelected = this.app.selectedHero === hero.id;
+      const card = document.createElement('div');
+      card.className = `hero-card ${isSelected ? 'selected' : ''} ${isOwned ? '' : 'locked'}`;
+      card.innerHTML = `
+        <div class="card-select-dot"></div>
+        ${isOwned ? '' : `<div class="lock-tag chip warn">LVL ${hero.unlockLevel}</div>`}
+        <div class="hero-card-canvas"><canvas></canvas></div>
+        <div class="hero-card-body">
+          <div class="role">${hero.role}</div>
+          <h4>${hero.name}</h4>
+          <div class="desc">${hero.blurb.slice(0, 92)}…</div>
+        </div>
+      `;
+      grid.appendChild(card);
+
+      // 3D card preview (chunked creation to avoid blocking)
+      const cv = card.querySelector('canvas');
+      const rr = this.makeHeroThumb(cv, hero);
+      this.previewRenderers.push(rr);
+
+      card.addEventListener('click', () => {
+        if (!isOwned) { this.toast(`${hero.name} unlocks at account level ${hero.unlockLevel}.`, 'warn'); return; }
+        this.app.audio.uiClick();
+        this.app.selectedHero = hero.id;
+        if (this.app.lobby) this.app.net.send('pick_hero', { heroId: hero.id });
+        this.buildHeroCards();
+        this.renderHeroDetail(hero);
+        this.ecosystem.renderCustomizer();
+        this.refreshShowcase();
+        this.app.game.myId && this.configureAbilityHud(hero.id);
+      });
+      if (isSelected || hero.id === 'vector_warden') {
+        // show detail for current selection
+        setTimeout(() => this.renderHeroDetail(hero), 0);
+      }
+    }
+  }
+
+  makeHeroThumb(canvas, hero) {
+    const container = canvas.parentElement;
+    const w = container.clientWidth || 240;
+    const h = 200;
+    canvas.width = w;
+    canvas.height = h;
+    // Reuse a single offscreen WebGLRenderer so opening the roster never spawns 4+ GPU contexts.
+    if (!this._thumbRenderer) {
+      this._thumbRenderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
+      this._thumbRenderer.setPixelRatio(1);
+    }
+    this._thumbRenderer.setSize(w, h, false);
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(36, w / h, 0.1, 30);
+    cam.position.set(0, 1.35, 3.5); cam.lookAt(0, 1.1, 0);
+    scene.add(new THREE.HemisphereLight(0x9fd4ff, 0x101725, 1.8));
+    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(2, 4, 3); scene.add(key);
+    const rim = new THREE.DirectionalLight(hero.colors.glow, 2.0); rim.position.set(-3, 2, -2); scene.add(rim);
+    const { root } = buildHero(hero.id, hero.colors, this.appearanceFor(hero.id));
+    scene.add(root);
+    this._thumbRenderer.render(scene, cam);
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(this._thumbRenderer.domElement, 0, 0, w, h);
+    }
+    return { renderer: this._thumbRenderer, scene, cam, done: true };
+  }
+
+  renderHeroDetail(hero) {
+    this.currentHeroForSkills = hero.id;
+    const b = hero.base;
+    const accentHex = numToHex(hero.colors?.accent || 0x4cd8f0);
+    // 5-axis normalized metrics from genuine hero base stats
+    const axes = [
+      { label: 'HP', v: Math.min(1, b.maxHp / 1500) },
+      { label: 'SHD', v: Math.min(1, Math.max(0.15, b.maxShield / 420)) },
+      { label: 'SPD', v: Math.min(1, b.sprintSpeed / 12) },
+      { label: 'DMG', v: Math.min(1, b.heavyDamage / 120) },
+      { label: 'DEF', v: Math.min(1, Math.max(0.18, b.armor / 0.35)) },
+    ];
+    const polyPts = axes.map((a, i) => {
+      const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      const r = 14 + a.v * 44;
+      return `${(70 + Math.cos(ang) * r).toFixed(1)},${(70 + Math.sin(ang) * r).toFixed(1)}`;
+    }).join(' ');
+    const rings = [24, 41, 58].map((rr) => {
+      const pts = axes.map((_, i) => {
+        const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+        return `${(70 + Math.cos(ang) * rr).toFixed(1)},${(70 + Math.sin(ang) * rr).toFixed(1)}`;
+      }).join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="rgba(110,178,198,0.18)" stroke-width="1"/>`;
+    }).join('');
+    const labelsSvg = axes.map((a, i) => {
+      const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      const lx = (70 + Math.cos(ang) * 67).toFixed(1);
+      const ly = (73 + Math.sin(ang) * 66).toFixed(1);
+      return `<text x="${lx}" y="${ly}" fill="#a5bac9" font-size="8" font-family="monospace" text-anchor="middle">${a.label}</text>`;
+    }).join('');
+
+    const left = document.getElementById('hero-detail-left');
+    left.innerHTML = `
+      <div class="flex between items-center mb-16">
+        <div>
+          <div class="role" style="font-size:10px;letter-spacing:0.2em;color:${accentHex};text-transform:uppercase">${hero.role}</div>
+          <h3 class="h-display" style="font-size:28px;margin:2px 0">${hero.name}</h3>
+        </div>
+        <div class="chip ion" style="border-color:${accentHex};color:${accentHex}">${hero.difficulty}</div>
+      </div>
+      <div class="flex gap-16 items-center mb-16" style="flex-wrap:wrap">
+        <svg viewBox="0 0 140 140" width="136" height="136" aria-label="Hero Stat Radar" style="flex-shrink:0;background:rgba(6,11,14,0.65);border:1px solid var(--edge);border-radius:3px">
+          ${rings}
+          <polygon points="${polyPts}" fill="${accentHex}33" stroke="${accentHex}" stroke-width="1.8"/>
+          ${labelsSvg}
+        </svg>
+        <p style="font-size:13px;color:var(--text-dim);line-height:1.6;flex:1;min-width:190px">${hero.blurb}</p>
+      </div>
+      <div class="stat-row"><span class="k">Max Health</span><span class="v">${b.maxHp}</span></div>
+      <div class="stat-row"><span class="k">Max Shield</span><span class="v">${b.maxShield}</span></div>
+      <div class="stat-row"><span class="k">Sprint Speed</span><span class="v">${b.sprintSpeed}</span></div>
+      <div class="stat-row"><span class="k">Light / Heavy Damage</span><span class="v">${b.lightDamage} / ${b.heavyDamage}</span></div>
+      <div class="stat-row"><span class="k">Armor</span><span class="v">${Math.round(b.armor * 100)}%</span></div>
+      <div class="mt-16 panel-pad" style="border:1px solid ${accentHex}55;border-radius:2px;background:#10151E">
+        <div class="label" style="color:var(--gold)">Passive · ${hero.passive.name}</div>
+        <div style="font-size:12px;color:var(--text);margin-top:4px;line-height:1.5">${hero.passive.desc}</div>
+      </div>
+    `;
+    const right = document.getElementById('hero-detail-right');
+    const abilities = Object.values(hero.abilities);
+    right.innerHTML = `<div class="label mb-16">Abilities</div>` + abilities.map((ab, i) => {
+      const isUlt = ab === hero.abilities.ultimate;
+      return `
+        <div class="ability-row">
+          <div class="ability-key ${isUlt ? 'ult' : ''}">${ab.key}</div>
+          <div style="flex:1">
+            <div class="flex between items-center">
+              <span class="ab-n">${ab.name}</span>
+              <span class="ab-cd">${isUlt ? 'ULTIMATE' : ab.cooldown + 's CD'}</span>
+            </div>
+            <div class="ab-d">${ab.desc}</div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  /* ------------------------------ missions ------------------------------ */
+
+  renderMissions() {
+    const list = document.getElementById('mission-list');
+    const profile = this.app.profile;
+    list.innerHTML = '';
+    for (const m of Object.values(MISSIONS)) {
+      const rec = profile?.missions?.find((x) => x.missionId === m.id);
+      const card = document.createElement('div');
+      card.className = 'mission-card';
+      card.dataset.mission = m.id;
+      card.innerHTML = `
+        <div>
+          <div class="m-loc">${m.location} · Rec. LVL ${m.recommendedLevel}</div>
+          <div class="m-name">${m.name}</div>
+          <div class="m-desc">${m.desc}</div>
+          <div class="m-obj">${m.objectives.map((o) => `<span class="chip">${o.name}</span>`).join('')}</div>
+          ${rec ? `<div class="mt-8 text-faint" style="font-size:11px">Clears: ${rec.clears} · Best: ${rec.bestTimeMs ? (rec.bestTimeMs / 1000).toFixed(1) + 's' : '-'}</div>` : ''}
+        </div>
+        <div class="m-rewards">
+          <div class="reward-pill">+${m.rewards.xp} XP</div>
+          <div class="reward-pill">+${m.rewards.credits} CR</div>
+          <button type="button" class="btn primary sm mt-8" data-deploy="${m.id}">Deploy</button>
+        </div>
+      `;
+      card.querySelector('button').addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.app.audio.uiClick();
+        this.deployMission(m.id);
+      });
+      list.appendChild(card);
+    }
+  }
+
+  deployMission(missionId) {
+    this.app.matchmaking = true;
+    this.app.net.send('lobby_create', { missionId, biome: this.ecosystem?.selectedBiome, visibility: 'private' });
+    setTimeout(() => {
+      this.app.net.send('pick_hero', { heroId: this.app.selectedHero });
+      setTimeout(() => this.app.net.send('lobby_start'), 200);
+    }, 250);
+    this.toast('Deploying…', 'good');
+  }
+
+  /* ------------------------------ lobby ------------------------------ */
+
+  renderLobby(lobby) {
+    if (!lobby) {
+      document.getElementById('lobby-code').textContent = '------';
+      document.getElementById('lobby-members').innerHTML = `<div class="empty-state" style="padding:30px"><p style="font-size:13px;color:var(--text-faint)">No squad yet: create one below.</p></div>`;
+      document.getElementById('deploy-btn').disabled = true;
+      return;
+    }
+    document.getElementById('lobby-code').textContent = lobby.code;
+    const members = document.getElementById('lobby-members');
+    members.innerHTML = '';
+    for (const m of lobby.members) {
+      const hero = m.heroId ? HEROES[m.heroId] : null;
+      const el = document.createElement('div');
+      el.className = 'lobby-member';
+      el.innerHTML = `
+        <div class="avatar">${esc(m.username.slice(0, 2).toUpperCase())}</div>
+        <div class="info">
+          <div class="n">${esc(m.username)} ${m.isHost ? '<span class="chip ion" style="padding:2px 6px;font-size:8px">LEADER</span>' : ''}</div>
+          <div class="h">${hero ? hero.name : 'Selecting hero…'}</div>
+        </div>
+        <div class="chip ${m.ready ? 'good' : ''}">${m.ready ? 'Ready' : 'Waiting'}</div>
+      `;
+      members.appendChild(el);
+    }
+    // empty slots
+    for (let i = lobby.members.length; i < 4; i++) {
+      const el = document.createElement('div');
+      el.className = 'lobby-member empty';
+      el.innerHTML = `<div class="avatar">+</div><div class="info"><div class="n">Open Slot</div><div class="h">Awaiting hero</div></div>`;
+      members.appendChild(el);
+    }
+    const isHost = lobby.hostId === this.app.profile?.userId;
+    const allHeroes = lobby.members.every((m) => m.heroId);
+    document.getElementById('deploy-btn').disabled = !isHost || !allHeroes;
+    document.getElementById('deploy-btn').textContent = isHost ? (allHeroes ? 'Deploy Squad' : 'Heroes Not Ready') : 'Waiting for Leader';
+  }
+
+  /* ------------------------------ skills ------------------------------ */
+
+  renderSkills() {
+    const p = this.app.profile;
+    if (!p) return;
+    const heroId = this.currentHeroForSkills || this.app.selectedHero;
+    const hero = HEROES[heroId];
+    const hp = p.heroes.find((h) => h.heroId === heroId);
+    if (!hero || !hp) return;
+    document.getElementById('skill-points').textContent = `${hp.skillPoints} Skill Point${hp.skillPoints === 1 ? '' : 's'}`;
+    document.getElementById('skill-hero').textContent = hero.name;
+
+    const list = document.getElementById('skill-list');
+    list.innerHTML = '';
+
+    // Orbital specialization diagram tying the hero's real skill tree nodes together
+    const entries = Object.entries(hero.skillTree);
+    const pts = [[70, 34], [190, 26], [310, 34]];
+    const nexusSvg = document.createElement('div');
+    nexusSvg.className = 'panel panel-pad mb-16';
+    nexusSvg.innerHTML = `
+      <div class="label mb-16">Specialization Nexus · ${esc(hero.name)}</div>
+      <svg viewBox="0 0 380 112" width="100%" height="106" aria-hidden="true" style="display:block">
+        <circle cx="190" cy="86" r="14" fill="#101d24" stroke="#4cd8f0" stroke-width="2"/>
+        <circle cx="190" cy="86" r="6" fill="#e6b856"/>
+        ${entries.map(([id, node], i) => {
+          const [x, y] = pts[i] || [190, 30];
+          const unl = hp.unlockedSkills.includes(id);
+          const avail = hp.skillPoints >= node.cost;
+          const col = unl ? '#e6b856' : avail ? '#2ee6a6' : '#3a5060';
+          return `
+            <line x1="190" y1="74" x2="${x}" y2="${y + 12}" stroke="${col}" stroke-width="${unl ? 2.4 : 1.4}" stroke-dasharray="${unl ? '' : '4 3'}"/>
+            <circle cx="${x}" cy="${y}" r="14" fill="#0d181f" stroke="${col}" stroke-width="2"/>
+            <text x="${x}" y="${y + 4}" fill="${col}" font-size="11" font-weight="700" text-anchor="middle">${unl ? 'ON' : i + 1}</text>
+            <text x="${x}" y="${y + 26}" fill="#a5bac9" font-size="9" font-family="sans-serif" text-anchor="middle">${esc(node.name)}</text>
+          `;
+        }).join('')}
+      </svg>
+    `;
+    list.appendChild(nexusSvg);
+
+    for (const [skillId, node] of entries) {
+      const unlocked = hp.unlockedSkills.includes(skillId);
+      const canAfford = hp.skillPoints >= node.cost;
+      const el = document.createElement('div');
+      el.className = `skill-node ${unlocked ? 'unlocked' : canAfford ? 'available' : ''}`;
+      el.innerHTML = `
+        <div class="node-ic">${unlocked ? 'ON' : 'SK'}</div>
+        <div style="flex:1">
+          <div class="n">${node.name}</div>
+          <div class="d">${node.desc}</div>
+          <div class="cost">${unlocked ? 'UNLOCKED' : node.cost + ' point' + (node.cost > 1 ? 's' : '')}</div>
+        </div>
+        ${unlocked ? '' : '<button class="btn sm ' + (canAfford ? 'primary' : 'ghost') + '">Unlock</button>'}
+      `;
+      if (!unlocked) {
+        el.querySelector('button')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.app.net.send('skill_unlock', { heroId, skillId });
+        });
+        if (canAfford) el.addEventListener('click', () => this.app.net.send('skill_unlock', { heroId, skillId }));
+      }
+      list.appendChild(el);
+    }
+  }
+
+  /* ------------------------------ cosmetics ------------------------------ */
+
+  /** The appearance the server has on file for a hero: equipped skin + saved customization. */
+  appearanceFor(heroId) {
+    const p = this.app.profile;
+    if (!p || !heroId) return null;
+    const heroRow = (p.heroes || []).find((h) => h.heroId === heroId);
+    const customization = p.customizations?.[heroId] || null;
+    if (!heroRow?.equippedCosmetic && !customization) return null;
+    return { equippedCosmetic: heroRow?.equippedCosmetic || null, customization };
+  }
+
+  renderCosmetics() {
+    const p = this.app.profile;
+    const grid = document.getElementById('cosmetic-grid');
+    if (!p) return;
+    const unlockedIds = new Set((p.cosmetics || []).map((c) => c.id));
+    const equippedOn = new Map();
+    for (const h of p.heroes || []) {
+      if (h.equippedCosmetic) equippedOn.set(h.equippedCosmetic, h.heroId);
+    }
+    grid.innerHTML = '';
+    // Render the FULL shared catalog (the same one the server validates
+    // against): not the older progression subset: so Battle Pass skins,
+    // store items and realm rewards all appear with their real state.
+    for (const c of Object.values(COSMETIC_CATALOG)) {
+      const hero = c.heroId === 'any' ? null : HEROES[c.heroId];
+      const has = unlockedIds.has(c.id);
+      const isSkin = c.kind === 'skin';
+      const wearerHeroId = equippedOn.get(c.id);
+      const targetHeroId = c.heroId === 'any' ? this.app.selectedHero : c.heroId;
+      const el = document.createElement('div');
+      el.className = 'cosmetic-card';
+      const rCol = RARITY_COLORS[c.rarity] || '#4cd8f0';
+      el.style.opacity = has ? '1' : '0.68';
+      el.style.borderColor = rCol;
+      const swatch = c.colors
+        ? numToHex(c.colors.primary)
+        : rCol;
+      el.innerHTML = `
+        <div class="c-sw" style="background:${swatch}"></div>
+        <div class="label" style="color:${rCol}">${hero ? hero.name : 'Any Hero'} · ${c.rarity || c.kind}</div>
+        <div style="font-size:15px;font-weight:600;margin:4px 0">${c.name}</div>
+        <div style="font-size:11px;color:var(--text-faint)">${c.desc || ''}</div>
+        <div class="flex gap-8 items-center mt-8" data-actions></div>
+      `;
+      const actions = el.querySelector('[data-actions]');
+      if (!has) {
+        const hint = c.unlockAtLevel < 99 ? `Level ${c.unlockAtLevel}` : 'Battle Pass · Store · Realm';
+        actions.innerHTML = `<span class="chip warn">Locked · ${hint}</span>`;
+      } else if (!isSkin) {
+        actions.innerHTML = `<span class="chip good">Owned</span><span class="chip">Collectible</span>`;
+      } else if (wearerHeroId) {
+        actions.innerHTML = `<span class="chip good">Equipped${c.heroId === 'any' ? ` on ${HEROES[wearerHeroId]?.name?.split(' ')[0] || wearerHeroId}` : ''}</span>`;
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'btn ghost sm'; btn.textContent = 'Unequip';
+        btn.addEventListener('click', () => this.equipCosmeticFlow(wearerHeroId, null, c.name));
+        actions.appendChild(btn);
+      } else {
+        actions.innerHTML = `<span class="chip good">Unlocked</span>`;
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'btn primary sm';
+        btn.textContent = c.heroId === 'any' ? `Equip on ${HEROES[targetHeroId]?.name?.split(' ')[0] || 'selected hero'}` : 'Equip';
+        btn.addEventListener('click', () => this.equipCosmeticFlow(targetHeroId, c.id, c.name));
+        actions.appendChild(btn);
+      }
+      grid.appendChild(el);
+    }
+  }
+
+  async equipCosmeticFlow(heroId, cosmeticId, name) {
+    try {
+      const res = await this.app.net.api('/api/heroes/cosmetic', {
+        method: 'POST', body: JSON.stringify({ heroId, cosmeticId }),
+      });
+      if (res.profile) { this.app.profile = res.profile; this.renderProfile(res.profile); }
+      this.renderCosmetics();
+      this.refreshShowcase();
+      this.toast(cosmeticId ? `${name} equipped on ${HEROES[heroId]?.name || heroId}` : `${name} unequipped`, 'good');
+    } catch (err) {
+      this.toast(err.message || 'Could not change cosmetic.', 'warn');
+    }
+  }
+
+  /* ------------------------------ rewards: battle pass & dailies ------------------------------ */
+
+  /** Live countdown to the next UTC midnight: the same day key the server uses. */
+  startDailyCountdown() {
+    if (this._dailyTimer) clearInterval(this._dailyTimer);
+    const tick = () => {
+      const el = document.getElementById('daily-reset-timer');
+      if (!el) return;
+      const now = new Date();
+      const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+      const ms = Math.max(0, midnight - now.getTime());
+      const hh = String(Math.floor(ms / 3600000)).padStart(2, '0');
+      const mm = String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0');
+      const ss = String(Math.floor((ms % 60000) / 1000)).padStart(2, '0');
+      el.textContent = `Resets in ${hh}:${mm}:${ss} UTC`;
+    };
+    tick();
+    this._dailyTimer = setInterval(tick, 1000);
+  }
+
+  async renderRewards() {
+    const tiersEl = document.getElementById('bp-tiers');
+    const dailyEl = document.getElementById('daily-list');
+    if (!tiersEl || !dailyEl) return;
+    let bp, daily;
+    try {
+      [bp, daily] = await Promise.all([
+        this.app.net.api('/api/battlepass'),
+        this.app.net.api('/api/missions/daily'),
+      ]);
+    } catch {
+      tiersEl.innerHTML = `<div class="text-faint" style="font-size:12px">Could not load the Battle Pass. Check your connection and reopen this view.</div>`;
+      dailyEl.innerHTML = tiersEl.innerHTML;
+      return;
+    }
+
+    document.getElementById('bp-season').textContent = bp.seasonName;
+    document.getElementById('bp-summary').textContent =
+      `Tier ${bp.currentTier} of ${bp.tiers.length} · ${bp.bpXp.toLocaleString()} BP XP · ${bp.tierXpProgress}/${bp.xpPerTier} XP into the current tier`;
+    const pct = Math.min(100, Math.round((bp.tierXpProgress / bp.xpPerTier) * 100));
+    document.getElementById('bp-progress-fill').style.width = `${pct}%`;
+
+    const premiumState = document.getElementById('bp-premium-state');
+    const unlockBtn = document.getElementById('bp-unlock-premium');
+    premiumState.textContent = bp.premiumUnlocked ? 'Premium track active' : 'Free track';
+    premiumState.className = `chip ${bp.premiumUnlocked ? 'ion' : ''}`;
+    unlockBtn.style.display = bp.premiumUnlocked ? 'none' : '';
+    unlockBtn.textContent = `Unlock Premium · ${bp.premiumPriceCredits.toLocaleString()} CR`;
+    unlockBtn.onclick = async () => {
+      try {
+        const res = await this.app.net.api('/api/battlepass/unlock', { method: 'POST', body: '{}' });
+        if (res.profile) { this.app.profile = res.profile; this.renderProfile(res.profile); }
+        this.toast('Premium Battle Pass unlocked', 'good');
+        this.renderRewards();
+      } catch (err) { this.toast(err.message || 'Could not unlock Premium.', 'warn'); }
+    };
+
+    const claimableCount = bp.tiers.reduce((n, t) => n + (t.unlocked && !t.freeClaimed ? 1 : 0) + (t.unlocked && bp.premiumUnlocked && !t.premiumClaimed ? 1 : 0), 0);
+    const claimAllBtn = document.getElementById('bp-claim-all');
+    claimAllBtn.disabled = claimableCount === 0;
+    claimAllBtn.textContent = claimableCount > 0 ? `Claim All (${claimableCount})` : 'Nothing to Claim';
+    claimAllBtn.onclick = async () => {
+      try {
+        const res = await this.app.net.api('/api/battlepass/claim-all', { method: 'POST', body: '{}' });
+        if (res.profile) { this.app.profile = res.profile; this.renderProfile(res.profile); }
+        this.toast(res.claimedCount > 0 ? `Claimed ${res.claimedCount} reward${res.claimedCount === 1 ? '' : 's'}` : 'Nothing new to claim', 'good');
+        this.renderRewards();
+      } catch (err) { this.toast(err.message || 'Could not claim rewards.', 'warn'); }
+    };
+
+    const trackCell = (tier, track) => {
+      const reward = tier[track];
+      const claimed = track === 'free' ? tier.freeClaimed : tier.premiumClaimed;
+      let action;
+      if (claimed) action = `<span class="chip good">Claimed</span>`;
+      else if (!tier.unlocked) action = `<span class="chip warn">Tier ${tier.tier} locked</span>`;
+      else if (track === 'premium' && !bp.premiumUnlocked) action = `<span class="chip ion">Premium</span>`;
+      else action = `<button type="button" class="btn ${track === 'premium' ? '' : 'primary'} sm" data-claim-tier="${tier.tier}" data-claim-track="${track}">Claim</button>`;
+      return `<div class="bp-track"><div class="bp-track-name">${track === 'free' ? 'Free' : 'Premium'}</div><div class="bp-reward">${reward.label}</div>${action}</div>`;
+    };
+    tiersEl.innerHTML = bp.tiers.map((t) => `
+      <div class="bp-tier-row ${t.unlocked ? '' : 'locked'}">
+        <div class="bp-tier-num">${t.tier}</div>
+        ${trackCell(t, 'free')}
+        ${trackCell(t, 'premium')}
+      </div>`).join('');
+    tiersEl.querySelectorAll('[data-claim-tier]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const res = await this.app.net.api('/api/battlepass/claim', {
+            method: 'POST',
+            body: JSON.stringify({ tier: Number(btn.dataset.claimTier), track: btn.dataset.claimTrack }),
+          });
+          if (res.profile) { this.app.profile = res.profile; this.renderProfile(res.profile); }
+          this.toast(`Claimed: ${res.reward?.label || 'reward'}`, 'good');
+          this.renderRewards();
+        } catch (err) { this.toast(err.message || 'Could not claim that tier.', 'warn'); }
+      });
+    });
+
+    dailyEl.innerHTML = daily.missions.map((m) => {
+      const pctM = Math.min(100, Math.round((m.progress / m.target) * 100));
+      let action;
+      if (m.claimed) action = `<span class="chip good">Claimed</span>`;
+      else if (m.complete) action = `<button type="button" class="btn primary sm" data-claim-daily="${m.id}">Claim</button>`;
+      else action = `<span class="chip">${m.progress}/${m.target}</span>`;
+      return `
+        <div class="daily-row">
+          <div style="flex:1">
+            <div style="font-weight:600;font-size:13px">${m.title}</div>
+            <div class="stat-bar mt-8" role="progressbar" aria-valuenow="${m.progress}" aria-valuemax="${m.target}" aria-label="${m.title} progress"><i style="width:${pctM}%"></i></div>
+            <div style="font-size:11px;color:var(--text-faint);margin-top:4px">+${m.rewardXp} XP · +${m.rewardCredits} CR</div>
+          </div>
+          ${action}
+        </div>`;
+    }).join('');
+    dailyEl.querySelectorAll('[data-claim-daily]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const res = await this.app.net.api('/api/missions/daily/claim', {
+            method: 'POST', body: JSON.stringify({ missionKey: btn.dataset.claimDaily }),
+          });
+          if (res.profile) { this.app.profile = res.profile; this.renderProfile(res.profile); }
+          this.toast(`Daily claimed: +${res.rewardXp} XP · +${res.rewardCredits} CR`, 'good');
+          this.renderRewards();
+        } catch (err) { this.toast(err.message || 'Could not claim that daily.', 'warn'); }
+      });
+    });
+    this.startDailyCountdown();
+  }
+
+  /* ------------------------------ records ------------------------------ */
+
+  renderRecords() {
+    const p = this.app.profile;
+    if (!p) return;
+    document.getElementById('career-stats').innerHTML = `
+      <div class="stat-row"><span class="k">Missions Completed</span><span class="v">${p.stats.missionsCompleted}</span></div>
+      <div class="stat-row"><span class="k">Titan Kills</span><span class="v">${p.stats.bossKills}</span></div>
+      <div class="stat-row"><span class="k">Hostiles Neutralised</span><span class="v">${p.stats.enemiesDefeated}</span></div>
+      <div class="stat-row"><span class="k">Deaths</span><span class="v">${p.stats.deaths}</span></div>
+      <div class="stat-row"><span class="k">Time in Field</span><span class="v">${Math.floor(p.stats.playtimeSeconds / 60)}m</span></div>
+    `;
+    const ach = document.getElementById('achievements-list');
+    const unlocked = new Set(p.achievements.map((a) => a.id));
+    ach.innerHTML = Object.values(PROGRESSION.achievements).map((a) => `
+      <div class="stat-row">
+        <span class="k" style="color:${unlocked.has(a.id) ? 'var(--good)' : 'var(--text-faint)'}">${unlocked.has(a.id) ? '[EARNED] ' : '[LOCKED] '}${a.name}</span>
+        <span class="v" style="font-size:10px;color:var(--text-faint)">${a.xp} XP</span>
+      </div>
+    `).join('');
+
+    this.app.net.api('/api/match-history').then((rows) => {
+      const tbl = document.getElementById('history-table');
+      if (!rows.length) { tbl.innerHTML = `<div class="empty-state"><div class="ic">◈</div><p>No matches recorded yet.</p></div>`; return; }
+      tbl.innerHTML = `<table class="table"><thead><tr><th>Mission</th><th>Result</th><th>Duration</th><th>Squad</th><th>XP</th></tr></thead><tbody>${rows.map((r) => `
+        <tr><td>${MISSIONS[r.mission_id]?.name || r.mission_id}</td>
+        <td class="${r.result === 'victory' ? 'win' : 'loss'}">${r.result.toUpperCase()}</td>
+        <td>${Math.round(r.duration_ms / 1000)}s</td>
+        <td>${r.squad_size}</td>
+        <td class="text-amber">+${r.xp_awarded}</td></tr>`).join('')}</tbody></table>`;
+    }).catch(() => {});
+
+    this.app.net.api('/api/leaderboard').then((rows) => {
+      const tbl = document.getElementById('leaderboard-table');
+      if (!rows.length) { tbl.innerHTML = `<div class="empty-state"><p>No ranked heroes yet.</p></div>`; return; }
+      tbl.innerHTML = `<table class="table"><thead><tr><th>#</th><th>Hero Callsign</th><th>Level</th><th>Total XP</th><th>Missions</th><th>Titans</th></tr></thead><tbody>${rows.map((r, i) => `
+        <tr><td class="mono">${i + 1}</td><td>${r.username}</td><td>${r.level}</td><td class="text-amber">${r.total_xp.toLocaleString()}</td><td>${r.missions_completed}</td><td>${r.boss_kills}</td></tr>`).join('')}</tbody></table>`;
+    }).catch(() => {});
+  }
+
+  /* ------------------------------ ability HUD setup ------------------------------ */
+
+  configureAbilityHud(heroId) {
+    const hero = HEROES[heroId];
+    if (!hero) return;
+    document.getElementById('hud-hero-name').textContent = hero.name;
+    document.getElementById('ab1-name').textContent = hero.abilities.ability1.name;
+    document.getElementById('ab2-name').textContent = hero.abilities.ability2.name;
+    document.getElementById('ab3-name').textContent = hero.abilities.ability3.name;
+    document.getElementById('ab4-name').textContent = hero.abilities.ultimate.name;
+  }
+
+  /* ------------------------------ live HUD update ------------------------------ */
+
+  updateHud(game, net) {
+    const snap = game.hudState;
+    if (!snap) return;
+    const nowMs = performance.now();
+    const doMinimap = !this._lastMinimap || nowMs - this._lastMinimap > 160;
+    if (doMinimap) this._lastMinimap = nowMs;
+    const me = snap.players.find((p) => String(p.id) === String(game.myId));
+    if (!me) return;
+
+    // Health/shield
+    const hero = HEROES[me.heroId];
+    const heroNameEl = document.getElementById('hud-hero-name');
+    if (heroNameEl && hero) {
+      heroNameEl.textContent = game.spectatingName ? `SPECTATING · ${game.spectatingName}` : hero.name;
+    }
+    const hpPct = (me.hp / me.maxHp) * 100;
+    const healthFill = document.getElementById('health-fill');
+    healthFill.style.width = hpPct + '%';
+    healthFill.classList.toggle('low', hpPct < 30);
+    document.getElementById('shield-fill').style.width = (me.shield / me.maxShield * 100) + '%';
+    document.getElementById('health-text').textContent = `${Math.round(me.hp)} / ${me.maxHp}${me.shield > 0 ? ' +' + Math.round(me.shield) : ''}`;
+
+    // Cooldowns
+    for (const slot of ['ability1', 'ability2', 'ability3', 'cover', 'ultimate']) {
+      const cdVal = slot === 'cover' ? (me.cooldowns.coverCd || 0) : (me.cooldowns[slot] || 0);
+      const slotEl = document.querySelector(`.ability-slot[data-slot="${slot}"]`);
+      if (!slotEl) continue;
+      if (slot === 'ultimate') {
+        document.getElementById('ult-fill').style.width = me.ultimate + '%';
+        const ready = me.ultimate >= 100;
+        slotEl.classList.toggle('ready', ready);
+        document.getElementById('cdt-ultimate').textContent = ready ? '' : '';
+      } else {
+        const baseCd = slot === 'cover' ? 14 : (hero?.abilities[slot]?.cooldown || 1);
+        const frac = cdVal / baseCd;
+        const overlay = document.getElementById(`cd-${slot}`);
+        if (overlay) overlay.style.transform = `scaleY(${Math.min(1, frac)})`;
+        const txt = document.getElementById(`cdt-${slot}`);
+        if (txt) txt.textContent = cdVal > 0.05 ? Math.ceil(cdVal) : '';
+        slotEl.classList.toggle('ready', cdVal <= 0.05);
+      }
+    }
+
+    // Objectives
+    const objList = document.getElementById('obj-list');
+    const objKey = JSON.stringify(snap.objectives.map((o) => [o.id, o.progress, o.done]));
+    if (this.hudCache.objKey !== objKey) {
+      this.hudCache.objKey = objKey;
+      objList.innerHTML = snap.objectives.map((o) => `
+        <div class="obj-item ${o.done ? 'done' : ''}">
+          <span class="box">${o.done ? 'X' : ''}</span>
+          <span>${o.name}${o.count > 1 ? ` (${o.progress}/${o.count})` : ''}</span>
+        </div>`).join('');
+    }
+
+    // Enemy count, active district & Battle Royale Safe Zone status
+    const szPrefix = snap.safeZone ? `Zone ${Math.round(snap.safeZone.radius)}m · Ph ${snap.safeZone.phase} · ` : '';
+    document.getElementById('hud-enemy-count').textContent = szPrefix + (snap.enemiesRemaining > 0 ? `${snap.enemiesRemaining} hostiles active` : 'Sector momentarily clear');
+    const distEl = document.getElementById('hud-district');
+    if (distEl) {
+      let zoneName = 'Sector 9 Core';
+      if ((snap.arenaHalf || 46) > 50) {
+        let bestD = Infinity;
+        for (const dz of DISTRICT_ZONES) {
+          const d = Math.hypot(me.x - dz.x, me.z - dz.z);
+          if (d < dz.radius && d < bestD) { bestD = d; zoneName = dz.name; }
+        }
+        if (bestD === Infinity) zoneName = 'Outer Sector Perimeter';
+      }
+      distEl.textContent = `${zoneName} · ${(snap.arenaHalf || 46) * 2}m Sector`;
+    }
+
+    // Team members
+    const teamEl = document.getElementById('hud-team');
+    const others = snap.players.filter((p) => String(p.id) !== String(game.myId));
+    const teamKey = others.map((p) => `${p.id}:${Math.round(p.hp)}:${p.state}`).join('|');
+    if (this.hudCache.teamKey !== teamKey) {
+      this.hudCache.teamKey = teamKey;
+      teamEl.innerHTML = others.map((p) => {
+        const h = HEROES[p.heroId];
+        const pct = p.hp / p.maxHp * 100;
+        return `<div class="team-member ${p.state === 'downed' ? 'downed' : ''}">
+          <div style="flex:1">
+            <div class="flex between"><span class="tm-name">${p.username}</span><span class="tm-hero">${h?.name.split(' ')[0] || ''}</span></div>
+            <div class="tm-bar"><div class="tm-fill ${pct < 30 ? 'low' : ''}" style="width:${pct}%"></div></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    // Interact prompt
+    const prompt = document.getElementById('interact-prompt');
+    const target = game.interactTargetId;
+    if (target) {
+      prompt.classList.add('active');
+      document.getElementById('interact-text').textContent = target.type === 'loot'
+        ? `Collect ${target.name}`
+        : target.type === 'pylon' ? 'Sever pylon link' : `Revive ${target.name}`;
+    } else prompt.classList.remove('active');
+
+    // Downed timer
+    if (me.state === 'downed' && me.downedUntil) {
+      const remaining = Math.max(0, (me.downedUntil - snap.t) / 1000);
+      document.getElementById('downed-timer').textContent = Math.ceil(remaining);
+    }
+
+    // lock reticle
+    document.getElementById('lock-reticle').classList.toggle('active', !!game.lockedId);
+
+    // dynamic compass from player facing yaw
+    const compDir = document.getElementById('hud-compass-dir');
+    const compDeg = document.getElementById('hud-compass-deg');
+    if (compDir && compDeg) {
+      const deg = ((Math.round((me.yaw || 0) * (180 / Math.PI)) % 360) + 360) % 360;
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      compDir.textContent = dirs[Math.round(deg / 45) % 8];
+      compDeg.textContent = `${deg}°`;
+    }
+
+    // minimap (throttled: it is the most expensive HUD element)
+    if (doMinimap) this.drawMinimap(game, snap, me);
+  }
+
+  /* ------------------------------ minimap ------------------------------ */
+
+  drawMinimap(game, snap, me) {
+    const canvas = document.getElementById('minimap-canvas');
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const half = (snap.arenaHalf || 46) + 2;
+    const worldWidth = half * 2;
+    const scale = W / worldWidth;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(8,16,32,0.92)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(200,155,60,0.22)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      ctx.beginPath(); ctx.moveTo(i * W / 4, 0); ctx.lineTo(i * W / 4, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * H / 4); ctx.lineTo(W, i * H / 4); ctx.stroke();
+    }
+    const tx = (x) => (x + half) * scale;
+    const tz = (z) => (z + half) * scale;
+
+    if (half > 60) {
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      for (const dz of DISTRICT_ZONES) {
+        if (dz.id === 'citadel_core') continue;
+        ctx.strokeStyle = 'rgba(56,189,248,0.22)';
+        ctx.beginPath(); ctx.arc(tx(dz.x), tz(dz.z), dz.radius * scale, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(231,196,109,0.75)';
+        ctx.fillText(dz.name.split(' ')[0].toUpperCase(), tx(dz.x), tz(dz.z) + 3);
+      }
+    }
+
+    // safe zone ring & loot crates (Battle Royale)
+    if (snap.safeZone) {
+      ctx.strokeStyle = '#ff3b5c';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(tx(snap.safeZone.x), tz(snap.safeZone.z), snap.safeZone.radius * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,229,255,0.6)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(tx(snap.safeZone.x), tz(snap.safeZone.z), snap.safeZone.targetRadius * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const l of snap.loot || []) {
+      ctx.fillStyle = l.isAirdrop ? '#f5c451' : '#10b981';
+      ctx.fillRect(tx(l.x) - 3, tz(l.z) - 3, 6, 6);
+    }
+
+    // pylons
+    for (const py of snap.pylons) {
+      ctx.fillStyle = py.alive ? '#ff4d6d' : '#333';
+      ctx.beginPath(); ctx.arc(tx(py.x), tz(py.z), 5, 0, Math.PI * 2); ctx.fill();
+    }
+    // enemies
+    for (const e of snap.enemies) {
+      ctx.fillStyle = e.stealthed ? 'rgba(200,200,200,0.3)' : '#ff8844';
+      ctx.beginPath(); ctx.arc(tx(e.x), tz(e.z), 3, 0, Math.PI * 2); ctx.fill();
+    }
+    // boss
+    if (snap.boss) {
+      ctx.fillStyle = '#ff3b2f';
+      ctx.beginPath(); ctx.arc(tx(snap.boss.x), tz(snap.boss.z), 7, 0, Math.PI * 2); ctx.fill();
+    }
+    // team
+    for (const p of snap.players) {
+      const isMe = String(p.id) === String(game.myId);
+      ctx.fillStyle = isMe ? '#5fc9ff' : '#46e6a0';
+      ctx.beginPath(); ctx.arc(tx(p.x), tz(p.z), isMe ? 5 : 4, 0, Math.PI * 2); ctx.fill();
+      // facing
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(tx(p.x), tz(p.z));
+      ctx.lineTo(tx(p.x) + Math.sin(p.yaw) * 9, tz(p.z) + Math.cos(p.yaw) * 9); ctx.stroke();
+    }
+  }
+
+  /* ------------------------------ results ------------------------------ */
+
+  showResults(payload, profile) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    document.getElementById('screen-results').classList.add('active');
+    document.getElementById('hud').classList.remove('active');
+    const win = payload.result === 'victory';
+    const title = document.getElementById('result-title');
+    title.textContent = win ? 'VICTORY' : payload.result === 'defeat' ? 'DEFEAT' : 'MISSION ENDED';
+    title.className = 'r-title ' + (win ? 'win' : 'lose');
+    document.getElementById('result-sub').textContent = `${MISSIONS[payload.missionId]?.name || payload.missionId} · ${Math.round(payload.durationMs / 1000)}s · Squad of ${payload.squadSize}`;
+
+    const me = payload.results.find((r) => String(r.playerId) === String(profile?.userId)) || payload.results[0];
+    this.app.profile = this.app.profile; // keep
+    const gradeEl = document.getElementById('result-grade');
+    if (gradeEl) {
+      const score = (me?.kills || 0) * 120 + (me?.damageDealt || 0) * 0.25 + (win ? 5000 : 1000) - (me?.deaths || 0) * 400;
+      const grade = !win ? 'SECTOR FALLBACK' : score >= 9000 ? 'RATING SSS · APEX CLEAR' : score >= 6500 ? 'RATING SS · ELITE CLEAR' : 'RATING S · SECTOR CLEAR';
+      gradeEl.textContent = grade;
+    }
+    document.getElementById('results-stats').innerHTML = me ? `
+      <div class="result-stat"><div class="v">${me.kills}</div><div class="k">Eliminations</div></div>
+      <div class="result-stat"><div class="v">${me.damageDealt.toLocaleString()}</div><div class="k">Damage Dealt</div></div>
+      <div class="result-stat"><div class="v">${me.bossDamage.toLocaleString()}</div><div class="k">Titan Damage</div></div>
+      <div class="result-stat"><div class="v">${me.deaths}</div><div class="k">Deaths</div></div>
+    ` : '';
+    const lootRow = document.getElementById('result-loot-row');
+    if (lootRow && me) {
+      const mDef = MISSIONS[payload.missionId];
+      const crEarned = win ? (mDef?.rewards?.credits || 260) : Math.round((mDef?.rewards?.credits || 200) * 0.25);
+      lootRow.innerHTML = `
+        <div class="loot-card" style="border-top-color:var(--rarity-legendary)">
+          <div class="lc-tier">LEGENDARY</div>
+          <div class="lc-name">Combat XP</div>
+          <div class="lc-val">+${(me.xpEarned || 0).toLocaleString()} XP</div>
+        </div>
+        <div class="loot-card" style="border-top-color:var(--rarity-rare)">
+          <div class="lc-tier">RARE</div>
+          <div class="lc-name">Sector Credits</div>
+          <div class="lc-val">+${crEarned.toLocaleString()} CR</div>
+        </div>
+        <div class="loot-card" style="border-top-color:var(--rarity-epic)">
+          <div class="lc-tier">TACTICAL</div>
+          <div class="lc-name">Squad Revives</div>
+          <div class="lc-val">${me.revives || 0} Assisted</div>
+        </div>`;
+    }
+
+    // XP bar from progression
+    const prog = me?.progression;
+    if (prog) {
+      document.getElementById('xp-label').textContent = `Account XP · Level ${prog.level}${prog.levelUps ? ` (+${prog.levelUps} level${prog.levelUps > 1 ? 's' : ''})` : ''}`;
+      document.getElementById('xp-val').textContent = `${prog.xp.toLocaleString()} / ${prog.xpToNext.toLocaleString()} · +${prog.xpGain} earned`;
+      setTimeout(() => { document.getElementById('xp-fill').style.width = Math.min(100, (prog.xp / prog.xpToNext) * 100) + '%'; }, 100);
+    } else {
+      document.getElementById('xp-label').textContent = 'Account XP';
+      document.getElementById('xp-val').textContent = '-';
+      document.getElementById('xp-fill').style.width = '0%';
+    }
+
+    // Team breakdown
+    const teamEl = document.getElementById('result-team');
+    if (payload.results.length > 1) {
+      teamEl.innerHTML = `<div class="label mb-16">Squad Breakdown</div><table class="table"><thead><tr><th>Hero</th><th>Eliminations</th><th>Damage</th><th>Revives</th><th>XP</th></tr></thead><tbody>${payload.results.map((r) => `
+        <tr><td>${r.username}</td><td>${r.kills}</td><td>${r.damageDealt.toLocaleString()}</td><td>${r.revives}</td><td class="text-amber">+${r.xpEarned}</td></tr>`).join('')}</tbody></table>`;
+    } else teamEl.innerHTML = '';
+
+    // achievements
+    const achEl = document.getElementById('result-achievements');
+    const newAch = me?.achievements?.filter((a) => PROGRESSION.achievements[a]) || [];
+    if (newAch.length) {
+      achEl.innerHTML = `<div class="label mb-16">Achievements Unlocked</div>` + newAch.map((a) => `
+        <div class="chip good" style="margin:0 6px 6px 0">${PROGRESSION.achievements[a].name}</div>`).join('');
+    } else achEl.innerHTML = '';
+
+    // Audio sting
+    if (win) this.app.audio.victory(); else this.app.audio.defeat();
+  }
+
+  syncHud(snap, game) {
+    // Solo missions show a lives pill next to the squad panel.
+    const pill = document.getElementById('lives-pill');
+    if (!pill) return;
+    const solo = snap && snap.players && snap.players.length === 1;
+    const lives = snap?.lives;
+    if (!solo || typeof lives !== 'number') { pill.classList.remove('active'); return; }
+    pill.classList.add('active');
+    pill.textContent = `LIVES ${lives}`;
+    pill.classList.toggle('critical', lives <= 1);
+  }
+}
+
+export default UI;

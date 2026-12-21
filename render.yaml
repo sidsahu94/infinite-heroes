@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: infinite-heroes
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: IH_TRUST_PROXY
+        value: "1"
+      - key: IH_PAYMENT_MODE
+        value: sandbox
+      - key: IH_RECEIPT_SECRET
+        generateValue: true
+      # Update IH_ALLOWED_ORIGINS after first deploy to your exact *.onrender.com or custom domain URL
+      - key: IH_ALLOWED_ORIGINS
+        value: https://infinite-heroes.onrender.com

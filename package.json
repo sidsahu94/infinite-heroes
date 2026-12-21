@@ -1,0 +1,24 @@
+{
+  "name": "infinite-heroes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Infinite Heroes - original multiplayer superhero action game (vertical slice)",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "test": "node tools/run-all.mjs",
+    "test:unit": "node tests/run-node-tests.mjs tests/unit",
+    "test:int": "node tests/run-node-tests.mjs tests/integration",
+    "test:ui": "node tests/ui/render.test.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "express": "^4.19.2",
+    "three": "^0.169.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}

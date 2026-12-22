@@ -145,12 +145,46 @@ export class UI {
       }).catch(() => { if (dailyEl.isConnected) dailyEl.innerHTML = ''; });
     }
 
-    // Showcase + Quick Hero Squad Strip
+    // Showcase + Sanctuary Left Hero Inspector + Quick Hero Squad Strip
     const hero = HEROES[this.app.selectedHero];
     if (hero) {
       document.getElementById('sc-role').textContent = hero.role;
       document.getElementById('sc-name').textContent = hero.name;
       document.getElementById('sc-tagline').textContent = hero.tagline;
+
+      const hProg = (p.heroes || []).find((x) => x.heroId === hero.id);
+      const lRole = document.getElementById('sc-left-role');
+      const lName = document.getElementById('sc-left-name');
+      const lLvl = document.getElementById('sc-left-lvl');
+      const lAbs = document.getElementById('sc-left-abilities');
+      const lStats = document.getElementById('sc-left-stats');
+      if (lRole) lRole.textContent = hero.role;
+      if (lName) lName.textContent = hero.name;
+      if (lLvl) lLvl.textContent = `LVL ${hProg?.level || 1} · ${hero.difficulty.toUpperCase()}`;
+      if (lAbs) {
+        lAbs.innerHTML = Object.values(hero.abilities).map((ab) => `
+          <div class="sc-ab-pill" title="${esc(ab.desc)}">
+            <span class="sc-ab-key">${esc(ab.key)}</span>
+            <div class="sc-ab-info">
+              <div class="sc-ab-nm">${esc(ab.name)}</div>
+              <div class="sc-ab-cd">${ab === hero.abilities.ultimate ? 'ULTIMATE' : `${ab.cooldown}s CD`}</div>
+            </div>
+          </div>`).join('');
+      }
+      if (lStats) {
+        const b = hero.base;
+        const rows = [
+          ['HP', b.maxHp, Math.min(100, Math.round((b.maxHp / 1500) * 100))],
+          ['SHD', b.maxShield, Math.min(100, Math.round((b.maxShield / 420) * 100))],
+          ['DMG', b.heavyDamage, Math.min(100, Math.round((b.heavyDamage / 120) * 100))],
+          ['SPD', b.sprintSpeed, Math.min(100, Math.round((b.sprintSpeed / 12) * 100))],
+        ];
+        lStats.innerHTML = rows.map(([k, val, pct]) => `
+          <div class="sc-stat-mini">
+            <div class="sc-stat-mini-hd"><span>${k}</span><span>${val}</span></div>
+            <div class="sc-stat-mini-bar"><i style="width:${pct}%"></i></div>
+          </div>`).join('');
+      }
     }
     const strip = document.getElementById('sc-squad-strip');
     if (strip) {
@@ -231,6 +265,13 @@ export class UI {
       const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.6 }));
       cap.position.set(px, 3.35, -2.15); scene.add(cap);
     }
+    // Flanking squad holographic pedestals for Sanctuary depth
+    for (const sx of [-1.85, 1.85]) {
+      const subPad = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 0.05, 28), new THREE.MeshStandardMaterial({ color: 0x0b1424, metalness: 0.85, roughness: 0.25 }));
+      subPad.position.set(sx, -0.02, -0.95); scene.add(subPad);
+      const subRing = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.015, 8, 32), new THREE.MeshBasicMaterial({ color: 0xd4a13e }));
+      subRing.rotation.x = Math.PI / 2; subRing.position.set(sx, 0.01, -0.95); scene.add(subRing);
+    }
 
     // Subtle studio ember particles inside the turntable volume
     const pCount = 72;
@@ -270,15 +311,15 @@ export class UI {
     build();
     this.showcaseBuild = build;
 
-    // 0.65s cubic spline camera blend presets (Play vs Heroes vs Loadout)
-    const camPos = new THREE.Vector3(0.15, 1.55, 4.7);
-    const camLook = new THREE.Vector3(0, 1.32, 0);
+    // Full-body Sanctuary framing + 0.65s cubic spline camera blend presets (Play vs Heroes vs Loadout)
+    const camPos = new THREE.Vector3(0.25, 1.32, 6.2);
+    const camLook = new THREE.Vector3(0, 0.98, 0);
     const targetCamPos = camPos.clone();
     const targetCamLook = camLook.clone();
     this.setShowcaseCamera = (mode) => {
-      if (mode === 'heroes') { targetCamPos.set(0.0, 1.25, 3.5); targetCamLook.set(0, 1.42, 0); }
-      else if (mode === 'loadout') { targetCamPos.set(1.25, 1.58, 3.3); targetCamLook.set(0, 1.34, 0); }
-      else { targetCamPos.set(0.15, 1.55, 4.7); targetCamLook.set(0, 1.32, 0); }
+      if (mode === 'heroes') { targetCamPos.set(0.0, 1.38, 4.3); targetCamLook.set(0, 1.18, 0); }
+      else if (mode === 'loadout') { targetCamPos.set(1.45, 1.48, 4.2); targetCamLook.set(0, 1.16, 0); }
+      else { targetCamPos.set(0.25, 1.32, 6.2); targetCamLook.set(0, 0.98, 0); }
       container.querySelectorAll('.sc-cam-btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === (mode || 'home')));
     };
     container.querySelectorAll('.sc-cam-btn').forEach((btn) => {
@@ -1044,8 +1085,122 @@ export class UI {
       compDeg.textContent = `${deg}°`;
     }
 
+    // Live Tactical Director Guidance + Distance/Bearing
+    this.updateTacticalDirector(game, snap, me);
+
     // minimap (throttled: it is the most expensive HUD element)
     if (doMinimap) this.drawMinimap(game, snap, me);
+  }
+
+  updateTacticalDirector(game, snap, me) {
+    const tagEl = document.getElementById('director-tag');
+    const txtEl = document.getElementById('director-text');
+    const distEl = document.getElementById('director-dist');
+    if (!tagEl || !txtEl || !distEl) return;
+
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const target = game.interactTargetId;
+    const hpFrac = me.hp / Math.max(1, me.maxHp);
+
+    // Find nearest primary objective coordinate for live distance + bearing
+    let navPt = null;
+    let navLabel = 'OBJECTIVE';
+    let bestD = Infinity;
+    for (const py of snap.pylons || []) {
+      if (!py.alive) continue;
+      const d = Math.hypot(py.x - me.x, py.z - me.z);
+      if (d < bestD) { bestD = d; navPt = py; navLabel = 'Null Relay Pylon'; }
+    }
+    if (!navPt && snap.boss && snap.boss.hp > 0) {
+      bestD = Math.hypot(snap.boss.x - me.x, snap.boss.z - me.z);
+      navPt = snap.boss;
+      navLabel = snap.boss.name || 'Boss Guardian';
+    }
+    if (!navPt && snap.enemies?.length) {
+      for (const e of snap.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - me.x, e.z - me.z);
+        if (d < bestD) { bestD = d; navPt = e; navLabel = 'Hostile'; }
+      }
+    }
+    if (!navPt && snap.safeZone) {
+      bestD = Math.hypot(snap.safeZone.x - me.x, snap.safeZone.z - me.z);
+      navPt = snap.safeZone;
+      navLabel = 'Safe Zone Center';
+    }
+
+    let bearingStr = '--';
+    if (navPt && Number.isFinite(bestD)) {
+      const deg = ((Math.round((Math.atan2(navPt.x - me.x, navPt.z - me.z) * 180) / Math.PI) % 360) + 360) % 360;
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      bearingStr = `${Math.round(bestD)}m ${dirs[Math.round(deg / 45) % 8]}`;
+    }
+    distEl.textContent = bearingStr;
+
+    let tag = 'TACTICAL GUIDE';
+    let msg = '';
+    if (me.state === 'downed') {
+      tag = 'DOWNED';
+      msg = 'You are downed. Wait for a squadmate to revive you or respawn if lives remain.';
+    } else if (!isTouch && !this.app.input?.pointerLocked && (snap.t || 0) < 12000) {
+      tag = 'STEP 1 · AIM';
+      msg = 'Click anywhere on the arena to lock mouse aim. Move with WASD, Sprint with Shift, press H for all controls.';
+    } else if (target) {
+      tag = 'INTERACT [E]';
+      msg = target.type === 'pylon'
+        ? 'In range of Null Relay Pylon! Press [E] to sever the link or Left-Click to strike.'
+        : target.type === 'loot'
+          ? `Supply crate in range (${target.name}). Press [E] to equip upgrade.`
+          : `Ally ${target.name} is downed! Press [E] to revive.`;
+    } else if (snap.safeZone && Math.hypot(me.x - snap.safeZone.x, me.z - snap.safeZone.z) > snap.safeZone.radius - 3) {
+      tag = 'STORM ALERT';
+      msg = isTouch
+        ? 'Outside Safe Ring! Drag Left Stick toward the Safe Zone center before storm damage hits.'
+        : 'Outside Safe Ring! Hold [Shift] + [WASD] toward Safe Zone center immediately.';
+    } else if (hpFrac < 0.35) {
+      tag = 'LOW HEALTH';
+      msg = isTouch
+        ? 'Health critical! Tap [DGE] to dodge and [COV] to deploy Cover Wall.'
+        : 'Health critical! Double-tap [Space] to dodge, press [G] for Aegis Cover Wall, or [C] to block.';
+    } else if (me.ultimate >= 100) {
+      tag = 'ULTIMATE READY';
+      msg = isTouch
+        ? 'Ultimate at 100%! Tap [R] on the right pad to unleash your signature Ultimate.'
+        : 'Ultimate at 100%! Press [R] to unleash your hero Ultimate.';
+    } else if (snap.boss && snap.boss.hp > 0) {
+      tag = 'BOSS ENCOUNTER';
+      msg = isTouch
+        ? `Target ${snap.boss.name || 'Guardian'}! Tap ATK/HVY + skills (Q/E/F) and dodge slams.`
+        : `Target ${snap.boss.name || 'Guardian'}! Press [Tab] to lock camera, Left/Right Click to strike, Double-Space to dodge.`;
+    } else if (game.missionId === 'forbidden_realm') {
+      tag = 'FORBIDDEN REALM';
+      msg = 'Follow the glowing stage prompts on the left. Walk up to Relic Obelisks and press [E] to decode Cipher Seals.';
+    } else if (game.missionId === 'survival_trial' || game.missionId === 'training') {
+      tag = 'TRAINING TRIAL';
+      msg = isTouch
+        ? 'Test movement, ATK/HVY combos, and abilities (Q/E/F/COV/R) against live hostiles.'
+        : 'Practice [WASD] movement, [Click] aim & strikes, [Q/E/F/G] skills, [R] Ult, and [Tab] target lock.';
+    } else if ((snap.pylons || []).some((p) => p.alive)) {
+      const done = snap.pylons.filter((p) => !p.alive).length;
+      tag = `PYLONS (${done}/${snap.pylons.length})`;
+      msg = isTouch
+        ? `Follow glowing floor rails & cyan beam to ${navLabel} (${bearingStr}). Tap ATK or [E] up close.`
+        : `Follow floor conduits & cyan beacon to ${navLabel} (${bearingStr}). Left-Click or press [E] up close to destroy.`;
+    } else if (snap.enemiesRemaining > 0) {
+      tag = 'HOSTILES ACTIVE';
+      msg = isTouch
+        ? `${snap.enemiesRemaining} hostiles left. Aim right side & tap ATK/HVY or skills (Q/E/F).`
+        : `${snap.enemiesRemaining} hostiles active. Follow ${bearingStr} (${navLabel}) · Left-Click attack, [Q/E/F] skills, [Tab] lock-on.`;
+    } else {
+      tag = 'SECTOR SECURED';
+      msg = 'Hold position and prepare for next wave or extraction!';
+    }
+
+    if (this.hudCache.dirKey !== `${tag}|${msg}`) {
+      this.hudCache.dirKey = `${tag}|${msg}`;
+      tagEl.textContent = tag;
+      txtEl.textContent = msg;
+    }
   }
 
   /* ------------------------------ minimap ------------------------------ */

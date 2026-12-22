@@ -27,6 +27,7 @@ class App {
     this.profile = null;
     this.currentView = 'home';
     this.selectedHero = 'vector_warden';
+    this.selectedQuickMode = 'hollow_signal';
     this.inMission = false;
     this.paused = false;
     this.lobby = null;
@@ -165,10 +166,28 @@ class App {
 
   togglePause() {
     if (!this.inMission) return;
+    const guideModal = document.getElementById('controls-guide-modal');
+    if (guideModal?.classList.contains('active')) {
+      this.toggleControlsGuide(false);
+      return;
+    }
     this.paused = !this.paused;
     document.getElementById('pause-menu').classList.toggle('active', this.paused);
     this.input.enabled = !this.paused;
     if (this.paused) this.input.exitPointerLock();
+  }
+
+  toggleControlsGuide(force) {
+    const modal = document.getElementById('controls-guide-modal');
+    if (!modal) return;
+    const open = typeof force === 'boolean' ? force : !modal.classList.contains('active');
+    modal.classList.toggle('active', open);
+    if (this.inMission) {
+      this.paused = open;
+      this.input.enabled = !open;
+      if (open) this.input.exitPointerLock();
+      else if (!('ontouchstart' in window)) this.input.requestPointerLock();
+    }
   }
 
   toggleMute() {
@@ -381,9 +400,53 @@ class App {
       el.addEventListener('click', () => { this.audio.uiClick(); this.ui.showView(el.dataset.goto); });
     });
 
-    // Quick actions
-    document.getElementById('quick-matchmake').addEventListener('click', () => this.startMatchmaking());
+    // Quick actions & Sanctuary mode pills
+    const modeLabels = {
+      hollow_signal: ['Operation: Hollow Signal', 'Co-op Sector Defense · 1-4 Players'],
+      battle_royale: ['Apex Convergence BR', 'Battle Royale · Loot, Storm & Last Hero'],
+      forbidden_realm: ['The Forbidden Realm', 'Puzzles, Vault Warden & Extraction'],
+      survival_trial: ['Practice / Trial Arena', 'Solo Training · Risk-Free Combat'],
+    };
+    document.querySelectorAll('#home-mode-pills .mq-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        this.audio.uiClick();
+        const modeId = pill.dataset.quickMode || 'hollow_signal';
+        this.selectedQuickMode = modeId;
+        document.querySelectorAll('#home-mode-pills .mq-pill').forEach((p) => p.classList.toggle('active', p === pill));
+        const info = modeLabels[modeId] || [MISSIONS[modeId]?.name || modeId, 'Sector 9 Operation'];
+        const tEl = document.getElementById('home-selected-mode');
+        const sEl = document.getElementById('home-selected-mode-sub');
+        if (tEl) tEl.textContent = info[0];
+        if (sEl) sEl.textContent = info[1];
+      });
+    });
+    document.getElementById('quick-matchmake').addEventListener('click', () => {
+      if (this.selectedQuickMode === 'survival_trial') return this.startTraining();
+      return this.startMatchmaking(this.selectedQuickMode || 'hollow_signal');
+    });
     document.getElementById('quick-training').addEventListener('click', () => this.startTraining());
+    document.querySelectorAll('.si-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this.audio.uiClick();
+        const k = tab.dataset.siTab;
+        document.querySelectorAll('.si-tab').forEach((t) => {
+          const on = t === tab;
+          t.classList.toggle('active', on);
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('.si-pane').forEach((p) => p.classList.toggle('active', p.id === `si-pane-${k}`));
+      });
+    });
+    document.getElementById('hub-guide-btn')?.addEventListener('click', () => { this.audio.uiClick(); this.toggleControlsGuide(true); });
+    document.getElementById('hud-guide-btn')?.addEventListener('click', () => { this.audio.uiClick(); this.toggleControlsGuide(true); });
+    document.getElementById('pause-controls-btn')?.addEventListener('click', () => {
+      document.getElementById('pause-menu')?.classList.remove('active');
+      this.toggleControlsGuide(true);
+    });
+    document.getElementById('controls-guide-close')?.addEventListener('click', () => {
+      this.audio.uiClick();
+      this.toggleControlsGuide(false);
+    });
 
     // Lobby
     document.getElementById('create-lobby').addEventListener('click', () => {
@@ -598,19 +661,21 @@ class App {
 
   /* ------------------------------ mission start ------------------------------ */
 
-  startMatchmaking() {
+  startMatchmaking(missionId = 'hollow_signal') {
+    const targetMission = MISSIONS[missionId] ? missionId : 'hollow_signal';
+    const mName = MISSIONS[targetMission]?.name || 'Hollow Signal';
     this.audio.init();
     this.audio.resume();
     this.matchmaking = true;
     this.ui.showScreen('loading');
     document.getElementById('loading-text').textContent = 'Matchmaking';
-    document.getElementById('loading-sub').textContent = 'Searching for squadmates on Hollow Signal…';
-    this.net.send('matchmake', { missionId: 'hollow_signal' });
+    document.getElementById('loading-sub').textContent = `Searching for squadmates on ${mName}...`;
+    this.net.send('matchmake', { missionId: targetMission });
     // Fallback: if solo after 6s, start solo (solo is allowed)
     this._mmTimer = setTimeout(() => {
       if (this.matchmaking && this.net.connected) {
-        document.getElementById('loading-sub').textContent = 'No squadmates found: deploying solo…';
-        this.net.send('lobby_create', { missionId: 'hollow_signal', visibility: 'private' });
+        document.getElementById('loading-sub').textContent = `No squadmates found: deploying solo to ${mName}...`;
+        this.net.send('lobby_create', { missionId: targetMission, visibility: 'private' });
         setTimeout(() => {
           if (this.matchmaking) { this.net.send('pick_hero', { heroId: this.selectedHero }); setTimeout(() => this.net.send('lobby_start'), 250); }
         }, 200);

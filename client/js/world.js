@@ -202,12 +202,28 @@ export function buildWorld(scene, renderer = null) {
       mkStrip(0.22, c.d, -c.w / 2 + 0.11, 0);
       mkStrip(0.22, c.d, c.w / 2 - 0.11, 0);
       const centerRing = new THREE.Mesh(
-        new THREE.RingGeometry(4.4, 4.75, 36),
-        new THREE.MeshBasicMaterial({ color: 0x2ee6a6, side: THREE.DoubleSide }),
+        new THREE.RingGeometry(4.4, 4.82, 48),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }),
       );
       centerRing.rotation.x = -Math.PI / 2;
-      centerRing.position.set(c.x, topY + 0.004, c.z);
+      centerRing.position.set(c.x, topY + 0.006, c.z);
       scene.add(centerRing);
+      const innerGoldRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.6, 2.85, 36),
+        new THREE.MeshBasicMaterial({ color: 0xe6b856, side: THREE.DoubleSide }),
+      );
+      innerGoldRing.rotation.x = -Math.PI / 2;
+      innerGoldRing.position.set(c.x, topY + 0.008, c.z);
+      scene.add(innerGoldRing);
+      // Illuminated energy conduit rails guiding players from center platform toward all 4 Pylons
+      const conduitMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+      for (const py of PYLONS) {
+        const len = Math.hypot(py.x, py.z);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, len), conduitMat);
+        rail.position.set(py.x * 0.5, 0.03, py.z * 0.5);
+        rail.rotation.y = Math.atan2(py.x, py.z);
+        scene.add(rail);
+      }
     } else if (c.kind === 'cover') {
       material = new THREE.MeshStandardMaterial({ color: 0x455666, map: steelTex, roughness: 0.6, metalness: 0.52 });
       mesh = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), material);
@@ -308,11 +324,20 @@ export function buildWorld(scene, renderer = null) {
       new THREE.MeshStandardMaterial({ color: 0xff4d6d, emissive: 0xff2244, emissiveIntensity: 1.6 }));
     ring.position.y = 4.4; ring.rotation.x = Math.PI / 2; group.add(ring);
 
-    const light = new THREE.PointLight(0xff2244, 2.4, 12, 2);
+    const light = new THREE.PointLight(0xff2244, 2.6, 14, 2);
     light.position.y = 4.4; group.add(light);
 
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.42, 22, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xff4d6d, transparent: true, opacity: 0.24,
+        side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      }),
+    );
+    beam.position.y = 14; group.add(beam);
+
     scene.add(group);
-    world.pylonMeshes.set(p.id, { group, crystal, column, ring, light, destroyed: false });
+    world.pylonMeshes.set(p.id, { group, crystal, column, ring, light, beam, destroyed: false });
   }
 
   /* ---------------------------- atmospheric particles ---------------------------- */
@@ -511,6 +536,7 @@ export function buildWorld(scene, renderer = null) {
     p.destroyed = true;
     p.crystal.visible = false;
     p.ring.visible = false;
+    if (p.beam) p.beam.visible = false;
     p.light.intensity = 0;
     p.column.material = new THREE.MeshStandardMaterial({ color: 0x1a1a20, roughness: 1, metalness: 0.2 });
     p.column.rotation.z = 0.18;

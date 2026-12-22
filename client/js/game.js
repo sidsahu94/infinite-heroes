@@ -182,10 +182,12 @@ export class GameClient {
     if (this.world) {
       for (const [id, p] of this.world.pylonMeshes) {
         p.destroyed = false; p.crystal.visible = true; p.ring.visible = true;
-        p.light.intensity = 8; p.column.material.color.set(0x2b3242);
+        if (p.beam) p.beam.visible = true;
+        p.light.intensity = 2.6; p.column.material.color.set(0x2b3242);
         p.column.rotation.z = 0; p.column.position.y = 2.2;
       }
     }
+    if (this.waypointGroup) this.waypointGroup.visible = false;
   }
 
   /* ------------------------------ actor factory ------------------------------ */
@@ -745,6 +747,9 @@ export class GameClient {
     // Zones / barriers
     this.syncZonesAndBarriers(interp, now);
 
+    // 3D Live Objective Waypoint Ring
+    this.updateObjectiveWaypoint(interp, now);
+
     // Projectiles via lightweight actors
     this.syncProjectiles(interp);
 
@@ -840,6 +845,66 @@ export class GameClient {
       this.scene.remove(this.safeZoneMesh);
       this.safeZoneMesh = null;
     }
+  }
+
+  updateObjectiveWaypoint(interp, now) {
+    if (!this.scene || !interp) return;
+    if (!this.waypointGroup) {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.05, 0.06, 8, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      const diamond = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.32),
+        new THREE.MeshBasicMaterial({ color: 0xf5c451 }),
+      );
+      diamond.position.y = 1.6;
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.22, 16, 10, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8, transparent: true, opacity: 0.22,
+          side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+        }),
+      );
+      beam.position.y = 8.2;
+      g.add(ring, diamond, beam);
+      g.userData = { ring, diamond };
+      this.scene.add(g);
+      this.waypointGroup = g;
+    }
+    const me = interp.players?.find((p) => String(p.id) === String(this.myId));
+    if (!me) { this.waypointGroup.visible = false; return; }
+
+    let target = null;
+    let bestD = Infinity;
+    for (const py of interp.pylons || []) {
+      if (!py.alive) continue;
+      const d = Math.hypot(py.x - me.x, py.z - me.z);
+      if (d < bestD) { bestD = d; target = { x: py.x, z: py.z }; }
+    }
+    if (!target && interp.boss && interp.boss.hp > 0) {
+      target = { x: interp.boss.x, z: interp.boss.z };
+    }
+    if (!target && interp.enemies?.length) {
+      for (const e of interp.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - me.x, e.z - me.z);
+        if (d < bestD) { bestD = d; target = { x: e.x, z: e.z }; }
+      }
+    }
+    if (!target && interp.safeZone) {
+      target = { x: interp.safeZone.x, z: interp.safeZone.z };
+    }
+    if (!target) { this.waypointGroup.visible = false; return; }
+
+    this.waypointGroup.visible = true;
+    this.waypointGroup.position.set(target.x, 0.2, target.z);
+    const { ring, diamond } = this.waypointGroup.userData;
+    ring.rotation.z = now * 0.0025;
+    diamond.rotation.y = now * 0.003;
+    diamond.position.y = 1.65 + Math.sin(now * 0.004) * 0.25;
   }
 
   syncProjectiles(interp) {

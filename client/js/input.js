@@ -65,6 +65,7 @@ export class InputController {
         case 'KeyC': this.game.beginBlock(); break;
         case 'Tab': e.preventDefault(); this.tabHeld = true; this.game.cycleLockOn(); break;
         case 'Digit1': this.game.emote('wave'); break;
+        case 'KeyH': this.game.toggleControlsGuide?.(); break;
         case 'KeyM': this.game.toggleMute(); break;
         case 'KeyV': this.game.cycleWeather(); break;
       }
@@ -80,6 +81,7 @@ export class InputController {
 
     this.canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled || this.chatOpen) return;
+      if (!this.pointerLocked && !('ontouchstart' in window)) this.requestPointerLock();
       if (e.button === 0) { this.mouse.downLeft = true; this.game.lightAttack(); }
       if (e.button === 2) { this.mouse.downRight = true; this.game.heavyAttack(); }
       if (e.button === 1) { e.preventDefault(); this.game.cycleLockOn(); }

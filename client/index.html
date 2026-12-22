@@ -148,31 +148,49 @@
       </nav>
 
       <main class="hub-main" id="hub-main" tabindex="-1">
-        <!-- HOME -->
+        <!-- HOME: SANCTUARY COMMAND DECK -->
         <div class="view active" id="view-home">
-          <div class="view-head">
-            <h2>Command Center</h2>
-            <p>Assemble your squad, customize your hero suit, and deploy across Neo-Metropolis, Sector 9, or The Forbidden Realm.</p>
+          <div class="sanctuary-bar">
+            <div class="sanctuary-title-wrap">
+              <span class="chip ion">SANCTUARY COMMAND · SECTOR 9</span>
+              <span class="sanctuary-sub">Assemble your squad, customize armor finishes, and deploy across Sector 9 or The Forbidden Realm.</span>
+            </div>
+            <div class="sanctuary-actions-top">
+              <button type="button" class="btn ghost sm" id="hub-guide-btn">How To Play &amp; Controls</button>
+            </div>
           </div>
-          <div id="live-ops-banner" style="display:none;margin-bottom:14px"></div>
+          <div id="live-ops-banner" style="display:none;margin-bottom:10px"></div>
           <div class="lobby-deck">
             <div class="lobby-col-left">
-              <div class="panel panel-pad">
-                <div class="flex between items-center mb-16">
-                  <div class="label">Daily Missions</div>
-                  <button type="button" class="btn ghost sm" data-goto="rewards">Battle Pass</button>
+              <div class="panel panel-pad sanctuary-hero-card">
+                <div class="flex between items-center">
+                  <span class="label" style="color:var(--gold)" id="sc-left-role">TACTICAL VANGUARD</span>
+                  <span class="chip ion" id="sc-left-lvl">LVL 1</span>
                 </div>
-                <div id="home-daily-missions"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
-                <div id="home-daily" style="display:none"></div>
-                <div id="home-bp" class="mt-8" style="font-size:12px;color:var(--text-dim)"></div>
+                <h3 class="h-display sc-left-title" id="sc-left-name">Vector Warden</h3>
+                <div class="sc-left-abilities" id="sc-left-abilities"></div>
+                <div class="sc-left-stats" id="sc-left-stats"></div>
               </div>
-              <div class="panel panel-pad mt-16">
-                <div class="label">Account Progression</div>
-                <div class="mt-16" id="home-progress"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
-              </div>
-              <div class="panel panel-pad mt-16">
-                <div class="label mb-16">Reward Mailbox &amp; Ops Notices</div>
-                <div id="home-mailbox"><div class="skeleton-line short"></div></div>
+              <div class="panel panel-pad">
+                <div class="sanctuary-intel-tabs" role="tablist" aria-label="Sanctuary status tabs">
+                  <button type="button" class="si-tab active" data-si-tab="missions" role="tab" aria-selected="true">Daily Ops</button>
+                  <button type="button" class="si-tab" data-si-tab="progress" role="tab" aria-selected="false">Stats</button>
+                  <button type="button" class="si-tab" data-si-tab="mailbox" role="tab" aria-selected="false">Notices</button>
+                </div>
+                <div class="si-pane active" id="si-pane-missions">
+                  <div id="home-daily-missions"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+                  <div id="home-daily" style="display:none"></div>
+                  <div class="flex between items-center mt-8">
+                    <div id="home-bp" style="font-size:10.5px;color:var(--text-dim)"></div>
+                    <button type="button" class="btn ghost sm" data-goto="rewards" style="padding:4px 8px;font-size:9px">Pass</button>
+                  </div>
+                </div>
+                <div class="si-pane" id="si-pane-progress">
+                  <div id="home-progress"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+                </div>
+                <div class="si-pane" id="si-pane-mailbox">
+                  <div id="home-mailbox"><div class="skeleton-line short"></div></div>
+                </div>
               </div>
             </div>
 
@@ -188,7 +206,7 @@
                   <div class="role" id="sc-role">Armored Genius</div>
                   <h3 id="sc-name">Vector Warden</h3>
                   <div class="tagline" id="sc-tagline"></div>
-                  <div class="flex gap-8 mt-16" style="pointer-events:auto">
+                  <div class="flex gap-8 mt-8" style="pointer-events:auto;flex-wrap:wrap">
                     <button type="button" class="btn primary sm" data-goto="missions">Battle Deploy</button>
                     <button type="button" class="btn ghost sm" data-goto="heroes">Customize Suit</button>
                     <button type="button" class="btn ghost sm" data-goto="loadout">Forge &amp; Armory</button>
@@ -199,17 +217,38 @@
             </div>
 
             <div class="quick-actions">
-              <button type="button" class="quick-card" id="quick-matchmake">
-                <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
-                <div class="tx"><div class="t">Find Match</div><div class="d">MMR-paired public deployment</div></div>
-              </button>
+              <div class="panel panel-pad deployment-portal-card">
+                <div class="flex between items-center">
+                  <span class="label" style="color:var(--gold)">ACTIVE OPERATION</span>
+                  <span class="chip good">ONLINE</span>
+                </div>
+                <div class="portal-emblem-wrap">
+                  <svg class="portal-emblem" viewBox="0 0 120 74" width="120" height="74" aria-hidden="true">
+                    <ellipse cx="60" cy="54" rx="46" ry="12" fill="none" stroke="#d4a13e" stroke-width="2"/>
+                    <circle cx="60" cy="34" r="24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="10 6"/>
+                    <circle cx="60" cy="34" r="14" fill="rgba(56,189,248,0.16)" stroke="#f5c451" stroke-width="1.5"/>
+                    <polygon points="60,16 64,30 78,34 64,38 60,52 56,38 42,34 56,30" fill="#38bdf8"/>
+                  </svg>
+                  <div class="portal-mode-info">
+                    <div class="pmi-title" id="home-selected-mode">Operation: Hollow Signal</div>
+                    <div class="pmi-sub" id="home-selected-mode-sub">Co-op Sector Defense · 1-4 Players</div>
+                  </div>
+                </div>
+                <div class="mode-quick-pills" id="home-mode-pills">
+                  <button type="button" class="mq-pill active" data-quick-mode="hollow_signal">Hollow Signal</button>
+                  <button type="button" class="mq-pill" data-quick-mode="battle_royale">Battle Royale</button>
+                  <button type="button" class="mq-pill" data-quick-mode="forbidden_realm">Forbidden Realm</button>
+                  <button type="button" class="mq-pill" data-quick-mode="survival_trial">Practice Trial</button>
+                </div>
+                <button type="button" class="btn primary lg portal-deploy-btn" id="quick-matchmake">BATTLE DEPLOY / FIND MATCH</button>
+              </div>
               <button type="button" class="quick-card" data-goto="missions">
                 <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8"/></svg></div>
-                <div class="tx"><div class="t">Operations &amp; Realm</div><div class="d">Co-op, Extraction &amp; Forbidden Realm</div></div>
+                <div class="tx"><div class="t">All Operations &amp; Realm</div><div class="d">Pick map, biome, BR or Extraction</div></div>
               </button>
               <button type="button" class="quick-card" id="quick-training">
                 <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg></div>
-                <div class="tx"><div class="t">Practice / Trial Arena</div><div class="d">Test kits &amp; abilities risk-free</div></div>
+                <div class="tx"><div class="t">Practice / Trial Arena</div><div class="d">Test controls &amp; skills risk-free</div></div>
               </button>
               <button type="button" class="quick-card" data-goto="lobby">
                 <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/></svg></div>
@@ -217,7 +256,7 @@
               </button>
               <div class="panel panel-pad">
                 <div class="label">Recent Operations</div>
-                <div class="mt-16" id="home-history"></div>
+                <div class="mt-8" id="home-history"></div>
               </div>
             </div>
           </div>
@@ -552,6 +591,12 @@
     </div>
 
     <div class="hud-compass" id="hud-compass" aria-hidden="true"><span id="hud-compass-dir">N</span> · <span id="hud-compass-deg">0°</span></div>
+    <div class="hud-director" id="hud-director" role="status" aria-live="polite">
+      <span class="hd-tag" id="director-tag">TACTICAL GUIDE</span>
+      <span class="hd-text" id="director-text">Click the arena to lock mouse aim · Move with WASD · Follow glowing cyan lanes to objectives</span>
+      <span class="hd-dist" id="director-dist">--</span>
+      <button type="button" class="btn ghost sm hd-help-btn" id="hud-guide-btn" title="Toggle Controls & Guide (H)">? Guide [H]</button>
+    </div>
     <div class="hud-boss" id="hud-boss">
       <div class="b-name" id="boss-name">Grimslate</div>
       <div class="b-phase" id="boss-phase">The Hollow Titan</div>
@@ -675,6 +720,20 @@
 
     <div class="hud-minimap"><canvas id="minimap-canvas" width="300" height="300"></canvas></div>
 
+    <div class="hud-controls-strip" id="hud-controls-strip" aria-label="Gameplay controls quick reference">
+      <span><kbd>WASD</kbd> Move</span>
+      <span><kbd>Shift</kbd> Sprint</span>
+      <span><kbd>LMB</kbd> Attack</span>
+      <span><kbd>RMB</kbd> Heavy</span>
+      <span><kbd>Space</kbd> Jump / 2x Dodge</span>
+      <span><kbd>Q</kbd><kbd>E</kbd><kbd>F</kbd> Skills</span>
+      <span><kbd>G</kbd> Cover</span>
+      <span><kbd>R</kbd> Ult</span>
+      <span><kbd>Tab</kbd> Lock-On</span>
+      <span><kbd>E</kbd> Interact</span>
+      <span><kbd>H</kbd> Guide</span>
+    </div>
+
     <div class="interact-prompt" id="interact-prompt"><span class="kbd">E</span><span id="interact-text">Sever pylon link</span></div>
 
     <div class="chat-box" id="chat-box">
@@ -697,10 +756,55 @@
     <div class="pause-panel panel panel-pad">
       <h2>Paused</h2>
       <button type="button" class="btn primary" id="resume-btn">Resume</button>
+      <button type="button" class="btn ghost" id="pause-controls-btn">Controls &amp; How To Play [H]</button>
       <button type="button" class="btn ghost" id="pause-settings">Settings</button>
       <button type="button" class="btn danger" id="abandon-btn">Abandon Mission</button>
     </div>
   </section>
+
+  <!-- Tactical Controls & How-To-Play Guide Modal -->
+  <div id="controls-guide-modal" class="puzzle-modal" role="dialog" aria-modal="true" aria-labelledby="controls-guide-title">
+    <div class="pm-panel" style="width:min(720px,94vw)">
+      <div class="pm-head">
+        <div>
+          <div class="pm-kind">TACTICAL BRIEFING &amp; FIELD MANUAL</div>
+          <h3 id="controls-guide-title">Controls &amp; How To Play</h3>
+        </div>
+        <button type="button" class="btn primary sm" id="controls-guide-close">Got It / Resume</button>
+      </div>
+      <div class="mt-16 controls-guide-body">
+        <div class="cg-section">
+          <div class="label mb-8" style="color:var(--gold)">PC Keyboard &amp; Mouse</div>
+          <div class="cg-grid">
+            <div><kbd>W A S D</kbd> Move hero</div>
+            <div><kbd>Click Arena</kbd> Lock mouse aim</div>
+            <div><kbd>Left Click</kbd> Primary attack / Fire</div>
+            <div><kbd>Right Click</kbd> Heavy strike</div>
+            <div><kbd>Space</kbd> Jump (double-tap: Dodge)</div>
+            <div><kbd>Shift</kbd> Tactical Sprint</div>
+            <div><kbd>Q</kbd> / <kbd>E</kbd> / <kbd>F</kbd> Hero Abilities 1-3</div>
+            <div><kbd>G</kbd> Deploy Cover Wall</div>
+            <div><kbd>R</kbd> Unleash Ultimate (at 100%)</div>
+            <div><kbd>C</kbd> Hold Block / Tap Parry</div>
+            <div><kbd>Tab</kbd> Lock-On nearest hostile</div>
+            <div><kbd>E</kbd> (up close) Sever Pylon / Loot / Revive</div>
+          </div>
+        </div>
+        <div class="cg-section mt-16">
+          <div class="label mb-8" style="color:var(--ion)">Mobile &amp; Tablet Touch Controls</div>
+          <p style="font-size:12px;color:var(--text-dim);line-height:1.6">
+            Use the <b>Left Virtual Stick</b> to move and drag the <b>Right Half of the Screen</b> to aim your camera. Tap <b>ATK / HVY / JMP / DGE</b> and skill pads (<b>Q / E / F / COV / R</b>) on the right thumb cluster.
+          </p>
+        </div>
+        <div class="cg-section mt-16">
+          <div class="label mb-8" style="color:var(--good)">How Objectives Work</div>
+          <p style="font-size:12px;color:var(--text-dim);line-height:1.6">
+            Follow the <b>Live Tactical Guide</b> at top-center and the glowing floor conduit rails. In <b>Hollow Signal</b>, smash or sever the 4 glowing red Relay Pylons, clear hostile waves, and defeat Grimslate. In <b>Battle Royale</b>, loot crates with <b>[E]</b> and stay inside the shrinking red ring. In <b>The Forbidden Realm</b>, approach relic obelisks and press <b>[E]</b> to solve timed cipher seals.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ══════════════════ RESULTS ══════════════════ -->
   <section id="screen-results" class="screen">

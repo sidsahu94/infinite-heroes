@@ -46,6 +46,7 @@ export class UI {
   showScreen(name) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
     if (name) document.getElementById(`screen-${name}`)?.classList.add('active');
+    if (name === 'splash') this.startSplash3D();
     if (name === 'hub') {
       this.startShowcase();
       requestAnimationFrame(() => this.updateNavIndicator());
@@ -54,6 +55,118 @@ export class UI {
       const tipEl = document.getElementById('loading-tip-text');
       if (tipEl) tipEl.textContent = LOADING_TIPS[Math.floor(Math.random() * LOADING_TIPS.length)];
     }
+  }
+
+  startSplash3D() {
+    const canvas = document.getElementById('splash-3d-canvas');
+    if (!canvas || canvas.dataset.built) return;
+    canvas.dataset.built = '1';
+    try {
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      let isSoftware = false;
+      try {
+        const gl = renderer.getContext();
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        const rName = (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '';
+        isSoftware = /swiftshader|llvmpipe|software|basic render/i.test(rName);
+      } catch {}
+      renderer.setPixelRatio(isSoftware ? 0.55 : Math.min(devicePixelRatio, 1.4));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = isSoftware ? 1.45 : 1.35;
+
+      const scene = new THREE.Scene();
+      const cam = new THREE.PerspectiveCamera(40, Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight), 0.1, 60);
+      cam.position.set(0, 1.55, 6.4);
+      cam.lookAt(0, 1.08, 0);
+
+      scene.add(new THREE.HemisphereLight(0x9cebd8, 0x080b12, isSoftware ? 2.0 : 1.5));
+      const key = new THREE.DirectionalLight(0xE8C374, 2.5); key.position.set(3.5, 5.5, 4); scene.add(key);
+      const rim = new THREE.DirectionalLight(0x28D7FF, 2.3); rim.position.set(-4, 3, -3); scene.add(rim);
+
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.75, 2.05, 0.08, 48),
+        new THREE.MeshStandardMaterial({ color: 0x101827, metalness: 0.9, roughness: 0.2 }),
+      );
+      scene.add(disc);
+      const outerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(2.15, 0.022, 8, 64),
+        new THREE.MeshBasicMaterial({ color: 0x28D7FF, transparent: true, opacity: 0.72 }),
+      );
+      outerRing.rotation.x = Math.PI / 2; outerRing.position.y = 0.06; scene.add(outerRing);
+      const goldOrbital = new THREE.Mesh(
+        new THREE.TorusGeometry(2.45, 0.018, 8, 64),
+        new THREE.MeshBasicMaterial({ color: 0xD9AD55, transparent: true, opacity: 0.52 }),
+      );
+      goldOrbital.position.set(0, 1.25, -0.4); goldOrbital.rotation.x = 0.42; scene.add(goldOrbital);
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.6, 1.85, 4.2, 24, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x28D7FF, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      beam.position.y = 2.1; scene.add(beam);
+
+      const { root } = buildHero('vector_warden', HEROES.vector_warden.colors, null);
+      root.position.set(-2.05, 0.04, 0.4);
+      root.rotation.y = 0.48;
+      scene.add(root);
+
+      const drone = buildPetDrone('aegis_spark', 0x28D7FF);
+      drone.position.set(2.05, 1.65, 0.3);
+      scene.add(drone);
+
+      const pCount = isSoftware ? 24 : 70;
+      const pPos = new Float32Array(pCount * 3);
+      for (let i = 0; i < pCount; i++) {
+        pPos[i * 3] = (Math.random() - 0.5) * 9;
+        pPos[i * 3 + 1] = Math.random() * 3.8;
+        pPos[i * 3 + 2] = (Math.random() - 0.5) * 6;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+      const embers = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xD9AD55, size: 0.036, transparent: true, opacity: 0.65 }));
+      scene.add(embers);
+
+      let lw = 0, lh = 0;
+      const resizeSplash = () => {
+        const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+        if (w > 0 && (w !== lw || h !== lh)) {
+          lw = w; lh = h;
+          renderer.setSize(w, h, false);
+          cam.aspect = w / h; cam.updateProjectionMatrix();
+        }
+      };
+      resizeSplash();
+      window.addEventListener('resize', resizeSplash);
+
+      let t = 0, lastDraw = 0;
+      const tickSplash = (now = 0) => {
+        requestAnimationFrame(tickSplash);
+        if (!document.getElementById('screen-splash')?.classList.contains('active')) return;
+        if (isSoftware && now - lastDraw < 140) return;
+        lastDraw = now;
+        t += isSoftware ? 0.05 : 0.016;
+        resizeSplash();
+        goldOrbital.rotation.z = t * 0.22;
+        outerRing.rotation.z = -t * 0.18;
+        root.visible = window.innerWidth >= 860;
+        root.position.x = -2.05;
+        root.rotation.y = 0.45 + (this.app.reduceMotion ? 0 : Math.sin(t * 0.4) * 0.22);
+        drone.visible = window.innerWidth >= 860;
+        if (drone.visible) {
+          drone.position.y = 1.65 + (this.app.reduceMotion ? 0 : Math.sin(t * 2.0) * 0.09);
+          drone.rotation.y = -t * 0.7;
+        }
+        if (!this.app.reduceMotion) {
+          const arr = embers.geometry.attributes.position.array;
+          for (let i = 0; i < pCount; i++) {
+            arr[i * 3 + 1] += 0.005;
+            if (arr[i * 3 + 1] > 3.8) arr[i * 3 + 1] = 0.05;
+          }
+          embers.geometry.attributes.position.needsUpdate = true;
+        }
+        renderer.render(scene, cam);
+      };
+      tickSplash();
+    } catch {}
   }
 
   updateNavIndicator() {
@@ -383,14 +496,14 @@ export class UI {
     this.showcaseBuild = build;
 
     // Full-body Sanctuary framing + 0.65s cubic spline camera blend presets (Play vs Heroes vs Loadout)
-    const camPos = new THREE.Vector3(0.25, 1.32, 6.2);
-    const camLook = new THREE.Vector3(0, 0.98, 0);
+    const camPos = new THREE.Vector3(0.0, 1.42, 6.6);
+    const camLook = new THREE.Vector3(0, 0.96, 0);
     const targetCamPos = camPos.clone();
     const targetCamLook = camLook.clone();
     this.setShowcaseCamera = (mode) => {
-      if (mode === 'heroes') { targetCamPos.set(0.0, 1.38, 4.3); targetCamLook.set(0, 1.18, 0); }
-      else if (mode === 'loadout') { targetCamPos.set(1.45, 1.48, 4.2); targetCamLook.set(0, 1.16, 0); }
-      else { targetCamPos.set(0.25, 1.32, 6.2); targetCamLook.set(0, 0.98, 0); }
+      if (mode === 'heroes') { targetCamPos.set(0.0, 1.38, 4.4); targetCamLook.set(0, 1.18, 0); }
+      else if (mode === 'loadout') { targetCamPos.set(1.45, 1.48, 4.3); targetCamLook.set(0, 1.16, 0); }
+      else { targetCamPos.set(0.0, 1.42, 6.6); targetCamLook.set(0, 0.96, 0); }
       container.querySelectorAll('.sc-cam-btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === (mode || 'home')));
     };
     container.querySelectorAll('.sc-cam-btn').forEach((btn) => {

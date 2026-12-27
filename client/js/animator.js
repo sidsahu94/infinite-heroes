@@ -81,30 +81,35 @@ export class Animator {
       const k = Math.min(1, (actor.attackElapsed || 0) / dur);
       const swing = Math.sin(k * Math.PI);
       if (actor.attackArm === 'right' || !actor.attackArm) {
-        armRX = -2.2 * swing;
-        armRZ = -0.3 - swing * 0.5;
-        torsoRotY = -0.6 * swing;
+        armRX = -2.35 * swing;
+        armRZ = -0.35 - swing * 0.55;
+        torsoRotY = -0.68 * swing;
+        armLX = 0.45 * swing;
       } else {
-        armLX = -2.2 * swing;
-        armLZ = 0.3 + swing * 0.5;
-        torsoRotY = 0.6 * swing;
+        armLX = -2.35 * swing;
+        armLZ = 0.35 + swing * 0.55;
+        torsoRotY = 0.68 * swing;
+        armRX = 0.45 * swing;
       }
       if (heavy) {
-        torsoRotX += 0.35 * swing;
-        hipsY -= swing * 0.12;
-        armRX += 0.4 * swing;
+        torsoRotX += 0.38 * swing;
+        hipsY -= swing * 0.14;
+        armRX += 0.42 * swing;
       }
       headRotY = 0;
     }
 
-    // ---- Block ----
+    // ---- Block / Precision Aim ----
     if (state === 'block') {
       armLZ = 1.25; armRZ = -1.25; armLX = -1.2; armRX = -1.2;
       torsoRotX += 0.2; hipsY -= 0.06;
     }
-    // ---- Dodge roll ----
+    // ---- Dodge dash spin ----
     if (state === 'dodge') {
-      torsoRotX += 1.2; hipsY -= 0.2;
+      const dk = Math.min(1, (actor.dodgeTimer !== undefined ? (0.3 - actor.dodgeTimer) / 0.3 : 0.5));
+      torsoRotX += 1.15 + Math.sin(dk * Math.PI) * 0.5;
+      torsoRotY += dk * Math.PI * 2;
+      hipsY -= 0.22;
       armLZ = 0.9; armRZ = -0.9;
     }
     // ---- Casting ----

@@ -141,7 +141,7 @@ export function buildWorld(scene, renderer = null) {
     for (const [rx, ry] of [[12, 12], [238, 12], [12, 238], [238, 238]]) ctx.fillRect(rx, ry, 6, 6);
   }, 24);
   const groundMat = new THREE.MeshStandardMaterial({
-    color: 0x2a333f, map: deckTex, roughness: 0.48, metalness: 0.52,
+    color: 0x354252, map: deckTex, roughness: 0.34, metalness: 0.58,
   });
   world.groundMat = groundMat;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(460, 460, 80, 80), groundMat);
@@ -343,6 +343,25 @@ export function buildWorld(scene, renderer = null) {
     scene.add(group);
     world.pylonMeshes.set(p.id, { group, crystal, column, ring, light, beam, destroyed: false });
   }
+
+  /* -------- volumetric citadel spotlight cones & orbital holo rings -------- */
+  const volConeMat = new THREE.MeshBasicMaterial({
+    color: 0x28D7FF, transparent: true, opacity: 0.045,
+    side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  for (const [sx, sz] of [[-18, -18], [18, -18], [-18, 18], [18, 18]]) {
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 5.2, 24, 16, 1, true), volConeMat);
+    cone.position.set(sx, 12, sz);
+    scene.add(cone);
+  }
+  const citadelHolo = new THREE.Mesh(
+    new THREE.TorusGeometry(26, 0.14, 8, 64),
+    new THREE.MeshBasicMaterial({ color: 0xD9AD55, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending }),
+  );
+  citadelHolo.rotation.x = Math.PI / 2;
+  citadelHolo.position.y = 26;
+  scene.add(citadelHolo);
+  world.orbitalCrystals.push(citadelHolo);
 
   /* ---------------------------- atmospheric particles ---------------------------- */
   // Floating embers / ash

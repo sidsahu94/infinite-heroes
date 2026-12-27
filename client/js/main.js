@@ -39,6 +39,7 @@ class App {
 
     this.bindNetEvents();
     this.bindUI();
+    this.ui.startSplash3D();
     this.checkServer();
     this.game.setGraphics(this.settings.graphics);
     this.game.showFps = this.settings.showFps;
@@ -94,25 +95,41 @@ class App {
 
   lightAttack() {
     if (!this.inMission || this.paused) return;
-    this.net.sendAction({ type: 'light' });
+    this.net.sendInput(this.currentInput());
+    this.net.sendAction({ type: 'light', yaw: this.input.getYaw() });
     const me = this.game.actors.get(String(this.game.myId));
-    if (me) { me.animState = 'attack_light'; me.attackElapsed = 0; me.attackArm = Math.random() < 0.5 ? 'left' : 'right'; }
+    if (me) {
+      me.animState = 'attack_light';
+      me.attackElapsed = 0;
+      me.attackArm = Math.random() < 0.5 ? 'left' : 'right';
+      me.root.rotation.y = this.input.getYaw();
+    }
     this.audio.hitLight();
   }
 
   heavyAttack() {
     if (!this.inMission || this.paused) return;
-    this.net.sendAction({ type: 'heavy' });
+    this.net.sendInput(this.currentInput());
+    this.net.sendAction({ type: 'heavy', yaw: this.input.getYaw() });
     const me = this.game.actors.get(String(this.game.myId));
-    if (me) { me.animState = 'attack_heavy'; me.attackElapsed = 0; }
+    if (me) {
+      me.animState = 'attack_heavy';
+      me.attackElapsed = 0;
+      me.root.rotation.y = this.input.getYaw();
+    }
     this.audio.hitHeavy();
   }
 
   castAbility(slot) {
     if (!this.inMission || this.paused) return;
+    this.net.sendInput(this.currentInput());
     const me = this.game.actors.get(String(this.game.myId));
-    if (me) { me.animState = 'cast'; me.castElapsed = 0; }
-    this.net.sendAction({ type: 'ability', slot });
+    if (me) {
+      me.animState = 'cast';
+      me.castElapsed = 0;
+      me.root.rotation.y = this.input.getYaw();
+    }
+    this.net.sendAction({ type: 'ability', slot, yaw: this.input.getYaw() });
   }
 
   deployCover() {

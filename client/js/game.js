@@ -408,9 +408,14 @@ export class GameClient {
     switch (ev.type) {
       case 'attack': {
         const actor = this.actors.get(String(ev.playerId));
-        if (actor) { actor.animState = ev.kind === 'heavy' ? 'attack_heavy' : 'attack_light'; actor.attackElapsed = 0; actor.attackArm = Math.random() < 0.5 ? 'left' : 'right';
+        if (actor) {
+          actor.animState = ev.kind === 'heavy' ? 'attack_heavy' : 'attack_light';
+          actor.attackElapsed = 0;
+          actor.attackArm = Math.random() < 0.5 ? 'left' : 'right';
           const offset = ev.kind === 'heavy' ? 1.4 : 0.9;
-          fx.burst(ev.x + Math.sin(ev.yaw) * offset, 1.2, ev.z + Math.cos(ev.yaw) * offset, 0xffffff, ev.hits ? 8 : 3, 4, 0.1);
+          const col = actor.heroId === 'bulwark_seven' ? 0xD9AD55 : actor.heroId === 'voltgar' ? 0x9278C8 : actor.heroId === 'whisper' ? 0x34D399 : 0x28D7FF;
+          fx.slashArc(ev.x, ev.y || 0, ev.z, ev.yaw, col, 1.0, ev.kind === 'heavy');
+          fx.burst(ev.x + Math.sin(ev.yaw) * offset, 1.2, ev.z + Math.cos(ev.yaw) * offset, col, ev.hits ? 10 : 4, 4.5, 0.1);
         }
         if (actor?.isLocal) this.audio.swing();
         break;
@@ -426,6 +431,7 @@ export class GameClient {
         else fx.damageNumber(ev.x, (ev.y || 1) + 1.2, ev.z, ev.amount, { crit: ev.crit });
         fx.impact(ev.x, (ev.y || 1) + 0.5, ev.z, ev.crit ? 0xffd166 : 0xff5566, ev.crit ? 2.2 : 1.2);
         fx.burst(ev.x, (ev.y || 1) + 0.6, ev.z, ev.crit ? 0xffd166 : 0xff5566, ev.crit ? 10 : 5, 5, 0.07);
+        if (String(ev.sourceId ?? ev.playerId ?? this.myId) === String(this.myId)) fx.flashHitmarker(!!ev.crit);
         if (ev.crit) this.audio.crit();
         break;
       }
@@ -532,7 +538,10 @@ export class GameClient {
       }
       case 'dodge': {
         const a = this.actors.get(String(ev.playerId));
-        if (a) { a.animState = 'dodge'; a.dodgeTimer = 0.3; }
+        if (a) {
+          a.animState = 'dodge'; a.dodgeTimer = 0.3;
+          fx.burst(a.x, (a.y || 0) + 0.85, a.z, 0x28D7FF, 10, 5.5, 0.08);
+        }
         break;
       }
       case 'jump': break;
@@ -1000,15 +1009,21 @@ export class GameClient {
       }
     }
 
-    const focusY = me.y + 1.55;
-    const focus = new THREE.Vector3(me.x, focusY, me.z);
+    const aiming = !!input?.isAiming?.();
+    const sprinting = !!input?.isSprinting?.() && (input?.getMoveVector?.().mag || 0) > 0.2;
+    const shoulderOffset = aiming ? 0.54 : 0.72;
+    const rightX = Math.cos(input.camYaw) * shoulderOffset;
+    const rightZ = -Math.sin(input.camYaw) * shoulderOffset;
 
-    // Camera position on a sphere around focus
+    const focusY = me.y + 1.54;
+    const focus = new THREE.Vector3(me.x + rightX, focusY, me.z + rightZ);
+
+    // Camera position on an Over-The-Shoulder TPS sphere around focus
     const pitch = input.camPitch;
     const dist = input.camDist;
     const offset = new THREE.Vector3(
       Math.sin(input.camYaw) * Math.cos(pitch) * dist,
-      Math.sin(pitch) * dist + 1.0,
+      Math.sin(pitch) * dist + 0.88,
       Math.cos(input.camYaw) * Math.cos(pitch) * dist,
     );
 
@@ -1017,29 +1032,37 @@ export class GameClient {
     const dir = offset.clone().normalize();
     for (let d = 0.6; d < dist; d += 0.4) {
       const testP = focus.clone().addScaledVector(dir, d);
-      const h = heightAt(testP.x, testP.z);
-      // sample wall height by checking if inside a collider footprint
-      if (this.pointInSolid(testP.x, testP.z)) { finalDist = Math.max(2.2, d - 0.3); break; }
+      if (this.pointInSolid(testP.x, testP.z)) { finalDist = Math.max(2.0, d - 0.3); break; }
     }
     offset.setLength(finalDist);
 
     const desiredPos = focus.clone().add(offset);
-    desiredPos.y = Math.max(desiredPos.y, heightAt(desiredPos.x, desiredPos.z) + 1.2);
+    desiredPos.y = Math.max(desiredPos.y, heightAt(desiredPos.x, desiredPos.z) + 1.15);
 
-    // Spring smoothing
-    const k = 1 - Math.exp(-12 * dt);
+    // Spring smoothing + dynamic FoV punch for sprint & ADS precision
+    const k = 1 - Math.exp(-15 * dt);
     this.camera.position.lerp(desiredPos, k);
 
-    // Camera shake is a common vestibular trigger. When reduced motion is on we
-    // still compute the offset (so the FX system's state stays consistent) but do
-    // not apply it to the camera.
+    const targetFov = this.reduceMotion ? 60 : (aiming ? 46 : sprinting ? 68 : 60);
+    if (Math.abs(this.camera.fov - targetFov) > 0.15) {
+      this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-10 * dt));
+      this.camera.updateProjectionMatrix();
+    }
+
+    const ch = document.getElementById('crosshair');
+    if (ch) {
+      ch.classList.toggle('ads', aiming);
+      ch.classList.toggle('sprint', sprinting);
+      ch.classList.toggle('firing', !!(input?.mouse?.downLeft || input?.touch?.fireHeld));
+    }
+
     if (!this.reduceMotion) {
       const shake = this.fx.getShakeOffset();
       this.camera.position.x += shake.x;
       this.camera.position.y += shake.y;
     }
 
-    this.camera.lookAt(focus.x, focus.y + 0.4, focus.z);
+    this.camera.lookAt(focus.x, focus.y + 0.32, focus.z);
   }
 
   pointInSolid(x, z) {

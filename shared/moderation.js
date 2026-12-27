@@ -62,6 +62,7 @@ export function validatePlayerName(name, { allowGuestPrefix = false } = {}) {
 export function sanitizeChatText(input, maxLen = 200) {
   let clean = String(input || '')
     .normalize('NFKC')
+    .replace(/[\x00-\x1F\x7F]/g, '')
     .replace(/[\u0300-\u036f\u200B-\u200D\uFEFF]/g, '')
     .replace(/[<>]/g, '')
     .trim()

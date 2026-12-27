@@ -30,8 +30,10 @@ export class RealmController {
     /** puzzleId -> puzzle definition from the server's public projection */
     this.puzzles = new Map();
     this.openPuzzleId = null;
+    this._renderedPuzzleId = null;
     this.answerBuffer = [];
     this.briefPlayback = null;
+    this._waveTimer = null;
     this.hazardEls = new Map();
     this.lastStage = null;
     this.discoveryTimer = null;
@@ -99,11 +101,16 @@ export class RealmController {
       warden_stagger: (e) => this.onWardenStagger(e),
       warden_seam_break: (e) => this.onSeamBreak(e),
       warden_recover: () => this.onWardenRecover(),
-      realm_puzzle_open: () => this.renderOpenPuzzle(),
+      realm_puzzle_open: () => {
+        if (this.openPuzzleId && this._renderedPuzzleId !== this.openPuzzleId) this.renderOpenPuzzle();
+      },
       realm_puzzle_solved: (e) => this.onPuzzleSolved(e),
       realm_puzzle_failed: (e) => this.onPuzzleFailed(e),
       realm_puzzle_wrong: () => this.onWrongAnswer(),
-      realm_puzzle_reopen: () => this.renderOpenPuzzle(),
+      realm_puzzle_reopen: () => {
+        this._renderedPuzzleId = null;
+        if (this.openPuzzleId) this.renderOpenPuzzle();
+      },
       realm_puzzle_press: (e) => this.onSealPress(e),
       realm_hint: (e) => this.showFeedback(e.hint, true),
       realm_crafted: (e) => this.onCrafted(e),
@@ -193,11 +200,14 @@ export class RealmController {
     this.realm = null;
     this.puzzles.clear();
     this.openPuzzleId = null;
+    this._renderedPuzzleId = null;
     this.answerBuffer = [];
     this.lastStage = null;
     this.verdictShown = false;
     this.championShown = false;
-    clearInterval(this.briefPlayback);
+    clearTimeout(this.briefPlayback);
+    clearInterval(this._waveTimer);
+    this._waveTimer = null;
     for (const [id] of this.hazardEls) this.hideHazard(id);
     this.el.tracker?.classList.remove('active');
     this.el.wardenBar?.classList.remove('active');
@@ -375,7 +385,11 @@ export class RealmController {
       this.app.net.send('realm_seal_press', { puzzleId: id, pressing: false });
     }
     this.openPuzzleId = null;
+    this._renderedPuzzleId = null;
     this.answerBuffer = [];
+    clearTimeout(this.briefPlayback);
+    clearInterval(this._waveTimer);
+    this._waveTimer = null;
     this.el.modal?.classList.remove('active');
     this.showFeedback('');
     this.renderCoordinationState(this.realm);
@@ -386,6 +400,10 @@ export class RealmController {
     if (!id) return;
     const pz = this.puzzles.get(id);
     if (!pz) return;
+    this._renderedPuzzleId = id;
+    clearTimeout(this.briefPlayback);
+    clearInterval(this._waveTimer);
+    this._waveTimer = null;
     const st = this.realm?.puzzles?.[id];
 
     this.el.pmKind.textContent = (pz.kind || 'SEAL').toUpperCase();
@@ -429,8 +447,8 @@ export class RealmController {
       return true;
     };
     drawWave();
-    const waveTimer = setInterval(() => {
-      if (!drawWave()) clearInterval(waveTimer);
+    this._waveTimer = setInterval(() => {
+      if (!drawWave()) { clearInterval(this._waveTimer); this._waveTimer = null; }
     }, 100);
 
     switch (pz.kind) {
@@ -475,7 +493,7 @@ export class RealmController {
     // Show the briefed order exactly as the server published it, then hide it.
     const order = pz.public.briefedOrder || [];
     const briefMs = pz.public.briefMs || 4200;
-    clearInterval(this.briefPlayback);
+    clearTimeout(this.briefPlayback);
     let step = 0;
     const playback = () => {
       if (step >= order.length) {

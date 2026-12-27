@@ -112,7 +112,7 @@ export const HEROES = {
     role: 'Super Soldier',
     tagline: 'Seven injections. One promise. Hold the line.',
     blurb:
-      'Sergeant Mara Okonkwo was the seventh volunteer for the Linebreaker protocol — the only one who survived it. She anchors a squad, absorbing pressure and turning momentum back on the enemy.',
+      'Sergeant Mara Okonkwo was the seventh volunteer for the Linebreaker protocol, and the only one who survived it. She anchors a squad, absorbing pressure and turning momentum back on the enemy.',
     difficulty: 'Sturdy',
     colors: { primary: 0xc0392b, secondary: 0x2a1210, accent: 0xffd166, glow: 0xffb703 },
     unlockLevel: 1,
@@ -272,7 +272,7 @@ export const HEROES = {
     role: 'Shadow Assassin',
     tagline: 'You will not hear the second cut.',
     blurb:
-      'No records, no face, no confirmed sightings — only the holes left behind. Whisper trades durability for movement and executes staggered targets before they can react.',
+      'No records, no face, no confirmed sightings: only the holes left behind. Whisper trades durability for movement and executes staggered targets before they can react.',
     difficulty: 'Expert',
     colors: { primary: 0x2fbf71, secondary: 0x10181a, accent: 0xd7ffe8, glow: 0x9dffcf },
     unlockLevel: 1, // slice: full roster unlocked for evaluation (system supports gating)
@@ -332,7 +332,7 @@ export const HEROES = {
         type: 'execute',
         damage: 700,
         radius: 6,
-        desc: 'An instant execution strike on the nearest target — damage is massively increased against staggered foes.',
+        desc: 'An instant execution strike on the nearest target. Damage is massively increased against staggered foes.',
       },
     },
     passive: { name: 'Predator', desc: 'Attacks from behind or against staggered foes crit for 90% bonus damage.' },
@@ -490,7 +490,7 @@ export const MISSIONS = {
   hollow_signal: {
     id: 'hollow_signal',
     name: 'Operation: Hollow Signal',
-    location: 'Sector 9 — Relay Spire Ruins',
+    location: 'Sector 9: Relay Spire Ruins',
     difficulty: 'Standard',
     desc:
       'The Null have bolted a resonance beacon into the relay ruins. Cut the signal, survive the response, and put down whatever answers the call.',
@@ -505,9 +505,9 @@ export const MISSIONS = {
   survival_trial: {
     id: 'survival_trial',
     name: 'Trial: Endless Null',
-    location: 'Sector 9 — Relay Spire Ruins',
+    location: 'Sector 9: Relay Spire Ruins',
     difficulty: 'Escalating',
-    desc: 'Wave after wave. No pylons, no titan — just the squad and an unending Null advance. Rewards scale with the wave you reach.',
+    desc: 'Wave after wave. No pylons, no titan: just the squad and an unending Null advance. Rewards scale with the wave you reach.',
     recommendedLevel: 2,
     rewards: { xp: 300, credits: 140 },
     objectives: [{ id: 'survive_waves', name: 'Survive waves', type: 'waves', count: 8 }],
@@ -557,7 +557,7 @@ export const MISSIONS = {
   arena_skirmish: {
     id: 'arena_skirmish',
     name: 'Apex Incursion (Arctic)',
-    location: 'Aegis Frost Outpost — Ridge 4',
+    location: 'Aegis Frost Outpost: Ridge 4',
     biome: 'arctic_outpost',
     difficulty: 'Standard',
     desc: 'Fast-paced tactical incursion beneath the northern lights. Break the Null vanguard and dismantle the frost relay.',
@@ -568,7 +568,7 @@ export const MISSIONS = {
   battle_royale: {
     id: 'battle_royale',
     name: 'Apex Drop: Shrinking Ring',
-    location: 'Sector 9 — Astral Containment Ring',
+    location: 'Sector 9: Astral Containment Ring',
     biome: 'cosmic_rift',
     difficulty: 'Competitive',
     isBattleRoyale: true,

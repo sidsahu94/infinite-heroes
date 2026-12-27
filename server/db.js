@@ -839,6 +839,9 @@ export function openDatabase(file = DB_PATH) {
   }
   const db = new NativeDatabase(file);
   db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = NORMAL');
+  db.pragma('temp_store = MEMORY');
+  db.pragma('cache_size = -16000');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
 

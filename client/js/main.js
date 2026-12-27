@@ -568,6 +568,7 @@ class App {
         this.ui.toast('Privacy preference updated', 'good');
       } catch (err) { this.ui.toast(err.message, 'error'); }
     });
+    document.getElementById('pw-change-form')?.addEventListener('submit', (e) => e.preventDefault());
     document.getElementById('pw-change-btn')?.addEventListener('click', async () => {
       const currentPassword = document.getElementById('pw-cur').value;
       const newPassword = document.getElementById('pw-new').value;
@@ -592,7 +593,10 @@ class App {
       } catch (err) { this.ui.toast(err.message, 'error'); }
     });
     document.getElementById('delete-account-btn')?.addEventListener('click', async () => {
-      const pw = window.prompt('Enter your passphrase to permanently delete your account:');
+      const promptMsg = this.profile?.isGuest
+        ? 'Type CONFIRM_GUEST_DELETE to permanently delete this guest account:'
+        : 'Enter your passphrase to permanently delete your account:';
+      const pw = window.prompt(promptMsg);
       if (!pw) return;
       try {
         await this.net.api('/api/account', { method: 'DELETE', body: JSON.stringify({ password: pw }) });
@@ -623,17 +627,24 @@ class App {
       if (kind === 'privacy') {
         title.textContent = 'Privacy Policy';
         body.innerHTML = `
-          <p><strong>1. Data Collected:</strong> Account callsign, salted scrypt credential hash, match telemetry, gameplay progression, and optional email address. No biometric face data or third-party ad tracking SDKs are collected.</p>
-          <p class="mt-8"><strong>2. Player Rights (DSAR &amp; Deletion):</strong> Signed-in players may export all stored account data in JSON or permanently delete their account and sessions anytime in Settings.</p>
-          <p class="mt-8"><strong>3. Safety &amp; Security:</strong> Session tokens are stored strictly as SHA-256 hashes. Moderation reports and support logs are restricted to authorized operations staff.</p>`;
+          <p><strong>1. Data Controller &amp; Collection:</strong> Infinite Heroes Studio (Sector 9 Operations) collects only your callsign, salted scrypt credential hash, match progression telemetry, and optional email address. Zero biometric face-scan data or third-party ad SDKs are collected.</p>
+          <p class="mt-8"><strong>2. Browser Storage Notice:</strong> Strictly essential browser <code>localStorage</code> stores your session token (<code>ih_token</code>) and accessibility preferences (<code>ih_a11y_*</code>). Zero cross-site advertising cookies are used.</p>
+          <p class="mt-8"><strong>3. Retention &amp; Player Rights (DPDP / GDPR):</strong> Active session tokens expire automatically after 7 days. Signed-in operatives can export their complete data archive in JSON or permanently delete their account and sessions anytime in Settings.</p>
+          <p class="mt-8"><strong>4. Grievance Officer &amp; Safety Inquiries:</strong> Submit privacy, correction, or moderation appeals via the in-game Support Ticket form in Settings (Privacy / Grievance channel: 48-hour acknowledgement, 30-day statutory resolution).</p>`;
       } else {
         title.textContent = 'Terms of Service';
         body.innerHTML = `
-          <p><strong>1. Fair Play &amp; Conduct:</strong> Speed manipulation, packet tampering, automation bots, reserved-staff impersonation, and harassment are prohibited and result in server-enforced suspension.</p>
-          <p class="mt-8"><strong>2. Virtual Economy &amp; Sandbox Notice:</strong> Gameplay Credits, Event Tokens, Battle Pass tiers, and promotional codes carry zero monetary cash value, cannot be withdrawn, and involve no wagering or paid random lootboxes.</p>
-          <p class="mt-8"><strong>3. Compliance:</strong> Original IP assets only. Under-18 operatives require parental consent before real-money billing is enabled in future commercial releases.</p>`;
+          <p><strong>1. Permissible Skill &amp; Fair Play Conduct:</strong> Infinite Heroes is a skill and cooperative tactical action game with zero cash wagering, zero entry stakes, and zero randomized paid lootboxes. Packet tampering, bots, reserved-staff impersonation, and harassment result in server suspension.</p>
+          <p class="mt-8"><strong>2. Virtual Economy &amp; Digital Refund Policy:</strong> Gameplay Credits, Event Tokens, Battle Passes, and Sandbox items hold zero real-money cash value and cannot be withdrawn or traded for money. Unused Sandbox Battle Pass unlocks may only be refunded before claiming premium track rewards; claimed or consumed digital items are final.</p>
+          <p class="mt-8"><strong>3. Eligibility &amp; IP Ownership:</strong> Minimum age 13+ (or verifiable parental consent under 18). All characters, environments, and code are original IP assets with no third-party publisher affiliation.</p>`;
       }
       modal.classList.add('active');
+    };
+    const closeLegal = () => {
+      document.getElementById('legal-modal')?.classList.remove('active');
+      if (['/terms', '/tos', '/privacy'].includes(window.location.pathname)) {
+        try { window.history.replaceState({}, '', '/'); } catch {}
+      }
     };
     document.getElementById('open-tos-btn')?.addEventListener('click', (e) => { e.preventDefault(); openLegal('tos'); });
     document.getElementById('hub-tos-link')?.addEventListener('click', (e) => { e.preventDefault(); openLegal('tos'); });
@@ -641,8 +652,12 @@ class App {
     document.getElementById('open-privacy-btn')?.addEventListener('click', (e) => { e.preventDefault(); openLegal('privacy'); });
     document.getElementById('hub-privacy-link')?.addEventListener('click', (e) => { e.preventDefault(); openLegal('privacy'); });
     document.getElementById('settings-privacy-btn')?.addEventListener('click', () => openLegal('privacy'));
-    document.getElementById('legal-modal-close')?.addEventListener('click', () => {
-      document.getElementById('legal-modal')?.classList.remove('active');
+    document.getElementById('legal-modal-close')?.addEventListener('click', closeLegal);
+    document.getElementById('legal-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'legal-modal') closeLegal();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('legal-modal')?.classList.contains('active')) closeLegal();
     });
     if (window.location.pathname === '/terms' || window.location.pathname === '/tos') openLegal('tos');
     if (window.location.pathname === '/privacy') openLegal('privacy');

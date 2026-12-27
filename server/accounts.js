@@ -38,6 +38,9 @@ export class Accounts {
     if (!password || password.length < 8 || password.length > 128) {
       throw new AccountError('weak_password', 'Password must be 8-128 characters.');
     }
+    if (String(password).toLowerCase() === String(username || '').toLowerCase() || /^([\s\S])\1+$/.test(password)) {
+      throw new AccountError('weak_password', 'Choose a stronger passphrase not matching your callsign.');
+    }
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       throw new AccountError('invalid_email', 'Email address is not valid.');
     }
@@ -193,23 +196,27 @@ export class Accounts {
   authenticate(token) {
     if (!token || typeof token !== 'string') return null;
     const row = this.db.prepare(`
-      SELECT s.id AS sid, s.expires_at, u.* FROM sessions s
+      SELECT s.id AS sid, s.expires_at, s.last_seen AS session_last_seen, u.* FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?
     `).get(sha256(token));
     if (!row) return null;
-    if (row.expires_at < nowSec()) {
+    const ts = nowSec();
+    if (row.expires_at < ts) {
       this.db.prepare('DELETE FROM sessions WHERE id = ?').run(row.sid);
       return null;
     }
     if (row.banned) {
-      if (row.ban_expires_at && row.ban_expires_at <= nowSec()) {
+      if (row.ban_expires_at && row.ban_expires_at <= ts) {
         this.db.prepare('UPDATE users SET banned = 0, ban_reason = NULL, ban_expires_at = NULL WHERE id = ?').run(row.id);
       } else {
         return null;
       }
     }
-    this.db.prepare('UPDATE sessions SET last_seen = ? WHERE id = ?').run(nowSec(), row.sid);
+    // Throttle session last_seen writes to once per 60s to avoid write locks on read endpoints
+    if (!row.session_last_seen || ts - row.session_last_seen >= 60) {
+      this.db.prepare('UPDATE sessions SET last_seen = ? WHERE id = ?').run(ts, row.sid);
+    }
     return row;
   }
 
@@ -392,8 +399,8 @@ export class Accounts {
   }
 
   changePassword(userId, currentPassword, newPassword) {
-    if (!newPassword || newPassword.length < 8 || newPassword.length > 128) {
-      throw new AccountError('weak_password', 'New password must be 8-128 characters.');
+    if (!newPassword || newPassword.length < 8 || newPassword.length > 128 || /^([\s\S])\1+$/.test(newPassword)) {
+      throw new AccountError('weak_password', 'New password must be a stronger 8-128 character passphrase.');
     }
     const user = this.db.prepare('SELECT id, password_hash, password_salt FROM users WHERE id = ?').get(userId);
     if (!user) throw new AccountError('not_found', 'Account not found.', 404);
@@ -405,8 +412,8 @@ export class Accounts {
   }
 
   async changePasswordAsync(userId, currentPassword, newPassword) {
-    if (!newPassword || newPassword.length < 8 || newPassword.length > 128) {
-      throw new AccountError('weak_password', 'New password must be 8-128 characters.');
+    if (!newPassword || newPassword.length < 8 || newPassword.length > 128 || /^([\s\S])\1+$/.test(newPassword)) {
+      throw new AccountError('weak_password', 'New password must be a stronger 8-128 character passphrase.');
     }
     const user = this.db.prepare('SELECT id, password_hash, password_salt FROM users WHERE id = ?').get(userId);
     if (!user) throw new AccountError('not_found', 'Account not found.', 404);
@@ -453,8 +460,14 @@ export class Accounts {
   }
 
   deleteAccount(userId, password) {
-    const user = this.db.prepare('SELECT id, username, password_hash, password_salt FROM users WHERE id = ?').get(userId);
+    const user = this.db.prepare('SELECT id, username, is_guest, password_hash, password_salt FROM users WHERE id = ?').get(userId);
     if (!user) throw new AccountError('not_found', 'Account not found.', 404);
+    if (user.is_guest) {
+      if (password !== 'CONFIRM_GUEST_DELETE' && !verifyPassword(password || '', user.password_hash, user.password_salt)) {
+        throw new AccountError('invalid_credentials', 'Guest account deletion requires explicit confirmation.', 401);
+      }
+      return this.#commitAccountDelete(userId);
+    }
     if (!verifyPassword(password || '', user.password_hash, user.password_salt)) {
       throw new AccountError('invalid_credentials', 'Password confirmation failed.', 401);
     }
@@ -462,8 +475,14 @@ export class Accounts {
   }
 
   async deleteAccountAsync(userId, password) {
-    const user = this.db.prepare('SELECT id, username, password_hash, password_salt FROM users WHERE id = ?').get(userId);
+    const user = this.db.prepare('SELECT id, username, is_guest, password_hash, password_salt FROM users WHERE id = ?').get(userId);
     if (!user) throw new AccountError('not_found', 'Account not found.', 404);
+    if (user.is_guest) {
+      if (password !== 'CONFIRM_GUEST_DELETE' && !(await verifyPasswordAsync(password || '', user.password_hash, user.password_salt))) {
+        throw new AccountError('invalid_credentials', 'Guest account deletion requires explicit confirmation.', 401);
+      }
+      return this.#commitAccountDelete(userId);
+    }
     if (!(await verifyPasswordAsync(password || '', user.password_hash, user.password_salt))) {
       throw new AccountError('invalid_credentials', 'Password confirmation failed.', 401);
     }

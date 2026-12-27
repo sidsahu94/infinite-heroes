@@ -7,11 +7,16 @@ services:
     buildCommand: npm ci --omit=dev
     startCommand: node server/index.js
     healthCheckPath: /api/health
+    # NOTE: Render free web services use ephemeral local disks; attach a persistent disk
+    # mounted at /app/data (on Starter+ plan) or configure external DB persistence and set:
+    #   IH_DB_PATH=/app/data/infinite-heroes.db
     envVars:
       - key: NODE_ENV
         value: production
       - key: IH_TRUST_PROXY
         value: "1"
+      - key: IH_DB_PATH
+        value: /tmp/infinite-heroes.db
       - key: IH_PAYMENT_MODE
         value: sandbox
       - key: IH_RECEIPT_SECRET

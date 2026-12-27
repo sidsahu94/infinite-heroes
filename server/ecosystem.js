@@ -530,6 +530,7 @@ export class EcosystemService {
 
   getDirectMessages(userId, otherUserId) {
     const oid = Number(otherUserId);
+    if (!Number.isInteger(oid) || oid <= 0) throw new AccountError('invalid_user', 'Valid user ID required.');
     if (this.#isBlocked(userId, oid)) return [];
     return this.db.prepare(`
       SELECT id, sender_id AS senderId, recipient_id AS recipientId, body, created_at AS createdAt
@@ -643,7 +644,7 @@ export class EcosystemService {
   postGuildMessage(userId, body) {
     const gm = this.db.prepare('SELECT guild_id FROM guild_members WHERE user_id = ?').get(userId);
     if (!gm) throw new AccountError('not_in_guild', 'Join a guild first.', 403);
-    const text = String(body || '').trim().slice(0, 300);
+    const text = sanitizeChatText(body || '', 300);
     if (!text) throw new AccountError('empty_message', 'Message cannot be empty.');
     const ts = nowSec();
     this.db.prepare('INSERT INTO guild_messages (guild_id, user_id, body, created_at) VALUES (?, ?, ?, ?)').run(gm.guild_id, userId, text, ts);

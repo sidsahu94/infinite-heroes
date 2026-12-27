@@ -1,0 +1,322 @@
+/* ==========================================================================
+   INFINITE HEROES - Unified Master UI Component Library
+   Consistent Buttons, Panels, Cards, Badges, Forms, Tabs, Modals & Skeletons
+   ========================================================================== */
+
+/* 1. Typography & Section Headers */
+.section-kicker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--ion);
+  outline-offset: 2px;
+}
+
+.view-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--sp-5);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.view-head h2 {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ink-ice);
+}
+.view-head p {
+  color: var(--ink-silver);
+  font-size: 13px;
+  max-width: 720px;
+  line-height: 1.5;
+}
+
+/* 2. Tactical Panels & Cards */
+.panel {
+  background: var(--bg-glass);
+  border: 1px solid var(--border-hairline);
+  border-top-color: var(--border-specular);
+  border-radius: var(--radius-sm);
+  position: relative;
+}
+.panel::after {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 32px;
+  height: 2px;
+  background: var(--gold);
+  pointer-events: none;
+}
+.panel::before {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  right: 0;
+  width: 20px;
+  height: 2px;
+  background: var(--ion);
+  pointer-events: none;
+}
+.panel-pad {
+  padding: var(--sp-4) var(--sp-5);
+}
+
+.tactical-card {
+  background: var(--bg-obsidian);
+  border: 1px solid var(--border-hairline);
+  border-top: 2px solid var(--border-gold);
+  border-radius: var(--radius-sm);
+  padding: var(--sp-3) var(--sp-4);
+  transition: border-color 0.16s var(--ease-tactile), background 0.16s var(--ease-tactile);
+}
+.tactical-card:hover {
+  border-color: var(--border-specular);
+  background: var(--bg-elevated);
+}
+
+/* 3. Buttons (Uniform Hierarchy Across Every Screen) */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 22px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-ice);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-top-color: rgba(233, 237, 243, 0.3);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.16s var(--ease-tactile), background 0.16s var(--ease-tactile), color 0.16s;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: #272B38;
+  border-color: var(--ion);
+  color: var(--ink-ice);
+}
+.btn:active {
+  background: var(--bg-obsidian);
+}
+.btn.primary {
+  background: var(--gold);
+  border-color: var(--accent-gold-bright);
+  border-bottom-color: var(--accent-gold-deep);
+  color: #101116;
+  font-weight: 700;
+}
+.btn.primary:hover {
+  background: var(--accent-gold-bright);
+  border-color: #F4D896;
+  color: #101116;
+}
+.btn.ghost {
+  background: var(--bg-obsidian);
+  border-color: var(--border-hairline);
+  color: var(--ink-silver);
+}
+.btn.ghost:hover {
+  color: var(--ink-ice);
+  border-color: var(--ion);
+  background: var(--bg-elevated);
+}
+.btn.danger {
+  border-color: var(--border-crimson);
+  background: var(--bg-burgundy);
+  color: var(--ink-ice);
+}
+.btn.danger:hover {
+  background: var(--danger);
+  border-color: var(--accent-crimson-bright);
+  color: var(--ink-ice);
+}
+.btn.cyan {
+  border-color: var(--border-cyan);
+  background: #13232C;
+  color: var(--ion);
+}
+.btn.cyan:hover {
+  background: #183240;
+  color: var(--ink-ice);
+}
+.btn:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+.btn.sm { padding: 7px 14px; font-size: 11px; letter-spacing: 0.1em; }
+.btn.lg { padding: 14px 32px; font-size: 13px; letter-spacing: 0.16em; }
+
+/* 4. Status Chips & Badges */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--ink-silver);
+  background: var(--bg-obsidian);
+}
+.chip.ion { color: var(--ion); border-color: var(--border-cyan); background: #122129; }
+.chip.gold { color: var(--gold); border-color: var(--border-gold); background: #211B11; }
+.chip.good { color: var(--good); border-color: rgba(16, 185, 129, 0.45); background: #10241D; }
+.chip.warn { color: var(--gold); border-color: var(--border-gold); background: #221B10; }
+.chip.danger { color: #F5A3B0; border-color: var(--border-crimson); background: var(--bg-burgundy); }
+.chip.mythic { color: #C6B6EC; border-color: rgba(128, 101, 184, 0.55); background: #211C2E; }
+
+/* 5. Keycaps & Telemetry Rows */
+.keycap {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-gold);
+  border-radius: var(--radius-sm);
+}
+
+/* 6. Inputs, Selects & Segmented Controls */
+.ui-select,
+.ui-input,
+.field input {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg-void);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--ink-ice);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.16s, background 0.16s;
+}
+.ui-select:focus,
+.ui-input:focus,
+.field input:focus {
+  border-color: var(--ion);
+  background: var(--bg-obsidian);
+}
+.field input.err { border-color: var(--danger); }
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-void);
+  overflow: hidden;
+}
+.seg button {
+  padding: 7px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-silver);
+  transition: background 0.15s, color 0.15s;
+}
+.seg button:hover { color: var(--ink-ice); background: var(--bg-elevated); }
+.seg button.active { background: var(--gold); color: #101116; font-weight: 700; }
+
+/* 7. Skeleton Loaders & States */
+.skeleton-line {
+  height: 12px;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  margin-bottom: 8px;
+  animation: skelPulse 1.4s ease-in-out infinite;
+}
+.skeleton-line.short { width: 62%; margin-bottom: 0; }
+@keyframes skelPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.85; } }
+
+.error-state {
+  padding: var(--sp-5);
+  border: 1px solid var(--border-crimson);
+  background: var(--bg-burgundy);
+  border-radius: var(--radius-sm);
+  color: var(--ink-ice);
+  font-size: 13px;
+}
+
+/* 8. AAA Architectural Polish, Pulse, Shimmer & Telemetry Waveforms */
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  top: -10%;
+  left: -45%;
+  width: 26%;
+  height: 120%;
+  background: rgba(255, 255, 255, 0.22);
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: tacticalSweep 3.8s var(--ease-drawer) infinite;
+}
+@keyframes tacticalSweep {
+  0%, 62% { left: -45%; opacity: 0; }
+  72% { opacity: 1; }
+  100% { left: 135%; opacity: 0; }
+}
+
+.pulse-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-emerald-pulse);
+  animation: livePulse 2.4s ease-in-out infinite;
+}
+@keyframes livePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.telemetry-wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.telemetry-wave i {
+  display: block;
+  width: 2px;
+  background: var(--accent-aurora-cyan);
+  animation: waveBar 1.6s ease-in-out infinite;
+}
+.telemetry-wave i:nth-child(1) { height: 4px; animation-delay: 0s; }
+.telemetry-wave i:nth-child(2) { height: 10px; animation-delay: 0.2s; }
+.telemetry-wave i:nth-child(3) { height: 6px; animation-delay: 0.4s; }
+.telemetry-wave i:nth-child(4) { height: 11px; animation-delay: 0.6s; }
+.telemetry-wave i:nth-child(5) { height: 5px; animation-delay: 0.8s; }
+@keyframes waveBar {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+.chip.good .pulse-dot { margin-right: 2px; }

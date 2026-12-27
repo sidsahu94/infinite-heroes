@@ -39,17 +39,17 @@ export function buildWorld(scene, renderer = null) {
   };
 
   /* ---------------------------- sky + fog ---------------------------- */
-  scene.background = new THREE.Color(0x0d1220);
-  scene.fog = new THREE.FogExp2(0x111a2c, 0.0052);
+  scene.background = new THREE.Color(0x101116);
+  scene.fog = new THREE.FogExp2(0x14161D, 0.0048);
 
   // Gradient sky dome
   const skyGeo = new THREE.SphereGeometry(300, 32, 16);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     uniforms: {
-      top: { value: new THREE.Color(0x05070f) },
-      bottom: { value: new THREE.Color(0x1a2340) },
-      horizon: { value: new THREE.Color(0x3a2540) },
+      top: { value: new THREE.Color(0x0B0C10) },
+      bottom: { value: new THREE.Color(0x191B23) },
+      horizon: { value: new THREE.Color(0x36281E) },
     },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
@@ -125,19 +125,23 @@ export function buildWorld(scene, renderer = null) {
 
   /* ---------------------------- ground ---------------------------- */
   const deckTex = makeCanvasTex((ctx) => {
-    ctx.fillStyle = '#25313a';
+    ctx.fillStyle = '#141920';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = 'rgba(14, 24, 32, 0.72)';
+    // Rain-reactive subtle specular slate sheen blocks
+    ctx.fillStyle = 'rgba(40, 215, 255, 0.035)';
+    ctx.fillRect(28, 36, 86, 62);
+    ctx.fillRect(142, 148, 78, 56);
+    ctx.strokeStyle = 'rgba(8, 11, 18, 0.82)';
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, 252, 252);
-    ctx.strokeStyle = 'rgba(76, 216, 240, 0.16)';
+    ctx.strokeStyle = 'rgba(40, 215, 255, 0.18)';
     ctx.lineWidth = 2;
     ctx.strokeRect(18, 18, 220, 220);
-    ctx.fillStyle = 'rgba(230, 184, 86, 0.25)';
+    ctx.fillStyle = 'rgba(217, 173, 85, 0.34)';
     for (const [rx, ry] of [[12, 12], [238, 12], [12, 238], [238, 238]]) ctx.fillRect(rx, ry, 6, 6);
   }, 24);
   const groundMat = new THREE.MeshStandardMaterial({
-    color: 0x3b4856, map: deckTex, roughness: 0.72, metalness: 0.28,
+    color: 0x2a333f, map: deckTex, roughness: 0.48, metalness: 0.52,
   });
   world.groundMat = groundMat;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(460, 460, 80, 80), groundMat);
@@ -154,7 +158,7 @@ export function buildWorld(scene, renderer = null) {
   scene.add(ground);
 
   // Grid inlay (240m full-sector tactical deck grid)
-  const grid = new THREE.GridHelper(240, 48, 0xd4a13e, 0x16242c);
+  const grid = new THREE.GridHelper(240, 48, 0xD9AD55, 0x191B23);
   grid.position.y = 0.012;
   grid.material.opacity = 0.16; grid.material.transparent = true;
   scene.add(grid);
@@ -187,7 +191,7 @@ export function buildWorld(scene, renderer = null) {
       mesh.userData.isWall = true;
       world.innerWallMeshes.push(mesh);
     } else if (c.kind === 'platform') {
-      material = new THREE.MeshStandardMaterial({ color: 0x2c3b46, map: deckTex, roughness: 0.62, metalness: 0.48 });
+      material = new THREE.MeshStandardMaterial({ color: 0x1d2530, map: deckTex, roughness: 0.42, metalness: 0.58 });
       mesh = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), material);
       // Brushed-gold perimeter strips + emerald center telemetry conduit
       const stripMat = new THREE.MeshStandardMaterial({ color: 0xe6b856, emissive: 0x9c6e18, emissiveIntensity: 0.9, roughness: 0.35 });

@@ -93,6 +93,7 @@ try {
 
   await page.waitForFunction(
     () => window.app.realm?.realm?.stage === 'exploration',
+    null,
     { timeout: 25000 },
   );
   assert(true, 'briefing completed → exploration');
@@ -104,7 +105,7 @@ try {
   const altars = await page.evaluate(() =>
     window.app.realm.expedition.puzzles.map((p) => ({ id: p.id, kind: p.kind, altar: p.altar })));
 
-  async function walkTo(target, budgetMs = 75000, altarId = null) {
+  async function walkTo(target, budgetMs = 90000, altarId = null) {
     const t0 = Date.now();
     let holding = false;
     let lastD = Infinity;
@@ -112,7 +113,7 @@ try {
     let stuckRounds = 0;
     let yawBias = 0;
     let biasTicks = 0;
-    const biases = [0.75, -0.75, 1.15, -1.15];
+    const biases = [0.95, -0.95, 1.45, -1.45, 1.85, -1.85];
     while (Date.now() - t0 < budgetMs) {
       const st = await page.evaluate(({ t, altarKey }) => {
         const s = window.app.game.hudState;
@@ -133,7 +134,7 @@ try {
         await page.evaluate(() => { window.__yawBias = 0; });
         return true;
       }
-      // Obstacle handling: hold sidestep for several polls so the hero clears the collider edge.
+      // Obstacle handling: hold sidestep longer so the hero clears wide pillars even at 10 FPS SwiftShader.
       if (st.d !== undefined) {
         if (st.d < 7.0) {
           biasTicks = 0;
@@ -144,17 +145,17 @@ try {
             yawBias = 0;
             await page.evaluate(() => { window.__yawBias = 0; });
           }
-        } else if (Math.abs(st.d - lastD) < 0.12) {
+        } else if (Math.abs(st.d - lastD) < 0.14) {
           stuckCount++;
         } else {
           stuckCount = 0;
           stuckRounds = 0;
         }
         lastD = st.d;
-        if (stuckCount > 5) {
+        if (stuckCount > 4) {
           yawBias = biases[stuckRounds % biases.length];
           stuckRounds++;
-          biasTicks = 6;
+          biasTicks = 12;
           stuckCount = 0;
           await page.evaluate((y) => { window.__yawBias = y; }, yawBias);
         }
@@ -173,7 +174,7 @@ try {
 
   let reached = 0;
   for (const a of altars) {
-    const ok = await walkTo(a.altar, 75000, a.id);
+    const ok = await walkTo(a.altar, 90000, a.id);
     const pos = await page.evaluate(() => {
       const s = window.app.game.hudState;
       const me = s?.players?.find((x) => String(x.id) === String(window.app.game.myId));
@@ -185,7 +186,9 @@ try {
   assert(reached === altars.length, `reached all ${altars.length} seal altars (${reached})`);
 
   await page.waitForFunction(
-    () => window.app.realm?.realm?.stage === 'puzzles', { timeout: 25000 },
+    () => window.app.realm?.realm?.stage === 'puzzles',
+    null,
+    { timeout: 25000 },
   );
   assert(true, 'all altars located → puzzle stage open');
 
@@ -297,7 +300,15 @@ try {
     return { kind: pz.kind, answer, id };
   });
   console.log(`  · submitting ${JSON.stringify(solveInfo.answer)} for ${solveInfo.kind}`);
-  await sleep(2200);
+  await page.waitForFunction(
+    (puzzleId) => {
+      const ctl = window.app.realm;
+      const st = ctl?.realm?.puzzles?.[puzzleId];
+      return st?.state === 'solved';
+    },
+    solveInfo.id,
+    { timeout: 8000 },
+  ).catch(() => {});
 
   const solved = await page.evaluate(() =>
     window.app.realm?.realm?.puzzles?.[window.app.realm?.expedition?.puzzles?.[0]?.id]?.state);

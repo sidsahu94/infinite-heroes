@@ -11,15 +11,25 @@ import * as THREE from '../vendor/three/three.module.js';
 import { HEROES, HERO_LIST, MISSIONS, PROGRESSION } from '../../shared/content.js';
 import { DISTRICT_ZONES } from '../../shared/world.js';
 import { COSMETIC_CATALOG, RARITY_COLORS, numToHex } from '../../shared/customization.js';
-import { buildHero } from './models.js';
+import { buildHero, buildPetDrone } from './models.js';
 import { announce as announceView } from './a11y.js';
 import { EcosystemUI } from './ecosystem_ui.js';
+import { esc } from './components.js';
 
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
-}
+const LOADING_TIPS = [
+  'Follow glowing cyan conduit lanes toward active Null Relay Pylons and objective markers.',
+  'Press [G] to deploy an Aegis Cover Wall when absorbing boss salvos or reviving downed teammates.',
+  'Tap [C] just before an enemy strike lands to trigger a Precision Parry and refund energy.',
+  'In Battle Royale, stay inside the shrinking red perimeter ring and loot crates with [E].',
+  'Press [Tab] to lock onto priority hostiles, and [H] anytime in combat to open the Controls Guide.',
+];
+
+const HERO_FACTION_LIGHTING = {
+  vector_warden: { key: 0x28D7FF, rim: 0x1D4ED8, tag: 'COBALT // KINETIC SUITE' },
+  bulwark_seven: { key: 0xD9AD55, rim: 0xA52D42, tag: 'CRIMSON // AEGIS LINEBREAKER' },
+  voltgar: { key: 0x9278C8, rim: 0x28D7FF, tag: 'ARC // ULTRAVIOLET COIL' },
+  whisper: { key: 0x34D399, rim: 0x0F766E, tag: 'STEALTH // EMERALD PHANTOM' },
+};
 
 export class UI {
   constructor(app) {
@@ -36,7 +46,23 @@ export class UI {
   showScreen(name) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
     if (name) document.getElementById(`screen-${name}`)?.classList.add('active');
-    if (name === 'hub') this.startShowcase();
+    if (name === 'hub') {
+      this.startShowcase();
+      requestAnimationFrame(() => this.updateNavIndicator());
+    }
+    if (name === 'loading') {
+      const tipEl = document.getElementById('loading-tip-text');
+      if (tipEl) tipEl.textContent = LOADING_TIPS[Math.floor(Math.random() * LOADING_TIPS.length)];
+    }
+  }
+
+  updateNavIndicator() {
+    const nav = document.querySelector('.hub-nav');
+    const ind = document.getElementById('hub-nav-indicator');
+    const active = nav?.querySelector('.nav-item.active');
+    if (!nav || !ind || !active) return;
+    ind.style.width = `${active.offsetWidth}px`;
+    ind.style.transform = `translateX(${active.offsetLeft}px)`;
   }
 
   showView(view) {
@@ -48,6 +74,7 @@ export class UI {
       if (isCurrent) n.setAttribute('aria-current', 'page');
       else n.removeAttribute('aria-current');
     });
+    this.updateNavIndicator();
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
     const hubMain = document.querySelector('.hub-main');
     if (hubMain) hubMain.scrollTop = 0;
@@ -110,39 +137,45 @@ export class UI {
       <div class="stat-row"><span class="k">Titan Kills</span><span class="v">${p.stats.bossKills}</span></div>
       <div class="stat-row"><span class="k">Hostiles Neutralised</span><span class="v">${p.stats.enemiesDefeated}</span></div>
     `;
-    const hist = document.getElementById('home-history');
-    this.app.net.api('/api/match-history').then((rows) => {
-      if (!rows.length) {
-        hist.innerHTML = `<div class="empty-state" style="padding:30px"><p style="font-size:13px;color:var(--text-faint)">No operations logged yet. Deploy to Sector 9.</p></div>`;
-        return;
-      }
-      hist.innerHTML = rows.slice(0, 3).map((r) => `
-        <div class="stat-row">
-          <span class="k">${MISSIONS[r.mission_id]?.name || r.mission_id}</span>
-          <span class="v ${r.result === 'victory' ? 'text-good' : 'text-danger'}">${r.result.toUpperCase()} · +${r.xp_awarded} XP</span>
-        </div>`).join('');
-    }).catch(() => { hist.innerHTML = ''; });
+    const now = Date.now();
+    if (this._homeFetchAt && now - this._homeFetchAt < 500) {
+      // Skip duplicate REST fetches when renderProfile() and showView('home') fire back-to-back
+    } else {
+      this._homeFetchAt = now;
+      const hist = document.getElementById('home-history');
+      this.app.net.api('/api/match-history').then((rows) => {
+        if (!rows.length) {
+          hist.innerHTML = `<div class="empty-state" style="padding:30px"><p style="font-size:13px;color:var(--text-faint)">No operations logged yet. Deploy to Sector 9.</p></div>`;
+          return;
+        }
+        hist.innerHTML = rows.slice(0, 3).map((r) => `
+          <div class="stat-row">
+            <span class="k">${MISSIONS[r.mission_id]?.name || r.mission_id}</span>
+            <span class="v ${r.result === 'victory' ? 'text-good' : 'text-danger'}">${r.result.toUpperCase()} · +${r.xp_awarded} XP</span>
+          </div>`).join('');
+      }).catch(() => { hist.innerHTML = ''; });
 
-    // Daily operations + Battle Pass strip (live data from the same reward path)
-    const dailyEl = document.getElementById('home-daily');
-    if (dailyEl) {
-      this.app.net.api('/api/missions/daily').then((daily) => {
-        if (!dailyEl.isConnected) return;
-        dailyEl.innerHTML = daily.missions.map((m) => {
-          const right = m.claimed
-            ? '<span class="chip good">Claimed</span>'
-            : m.complete
-              ? `<span class="chip ion">Ready to claim</span>`
-              : `<span class="chip">${m.progress}/${m.target}</span>`;
-          return `<div class="stat-row"><span class="k">${m.title}</span><span class="v" style="display:flex;gap:8px;align-items:center">${right}</span></div>`;
-        }).join('');
-        this.app.net.api('/api/battlepass').then((bp) => {
-          const bpEl = document.getElementById('home-bp');
-          if (bpEl?.isConnected) {
-            bpEl.textContent = `${bp.seasonName}: Tier ${bp.currentTier}/${bp.tiers.length} · ${bp.bpXp.toLocaleString()} BP XP${bp.premiumUnlocked ? ' · Premium active' : ''}`;
-          }
-        }).catch(() => {});
-      }).catch(() => { if (dailyEl.isConnected) dailyEl.innerHTML = ''; });
+      // Daily operations + Battle Pass strip (live data from the same reward path)
+      const dailyEl = document.getElementById('home-daily');
+      if (dailyEl) {
+        this.app.net.api('/api/missions/daily').then((daily) => {
+          if (!dailyEl.isConnected) return;
+          dailyEl.innerHTML = daily.missions.map((m) => {
+            const right = m.claimed
+              ? '<span class="chip good">Claimed</span>'
+              : m.complete
+                ? `<span class="chip ion">Ready to claim</span>`
+                : `<span class="chip">${m.progress}/${m.target}</span>`;
+            return `<div class="stat-row"><span class="k">${m.title}</span><span class="v" style="display:flex;gap:8px;align-items:center">${right}</span></div>`;
+          }).join('');
+          this.app.net.api('/api/battlepass').then((bp) => {
+            const bpEl = document.getElementById('home-bp');
+            if (bpEl?.isConnected) {
+              bpEl.textContent = `${bp.seasonName}: Tier ${bp.currentTier}/${bp.tiers.length} · ${bp.bpXp.toLocaleString()} BP XP${bp.premiumUnlocked ? ' · Premium active' : ''}`;
+            }
+          }).catch(() => {});
+        }).catch(() => { if (dailyEl.isConnected) dailyEl.innerHTML = ''; });
+      }
     }
 
     // Showcase + Sanctuary Left Hero Inspector + Quick Hero Squad Strip
@@ -225,36 +258,68 @@ export class UI {
 
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
-    cam.position.set(0, 1.5, 4.6); cam.lookAt(0, 1.35, 0);
+    cam.position.set(0, 1.46, 5.05); cam.lookAt(0, 1.12, 0);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    let isSoftware = false;
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rName = (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '';
+      isSoftware = /swiftshader|llvmpipe|software|basic render/i.test(rName);
+    } catch {}
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(isSoftware ? 0.65 : Math.min(devicePixelRatio, 1.5));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = isSoftware ? 1.45 : 1.32;
 
-    scene.add(new THREE.HemisphereLight(0x9beeff, 0x0b0d12, 1.8));
-    const key = new THREE.DirectionalLight(0xffe9bf, 2.4); key.position.set(3, 6, 4); scene.add(key);
-    const rim = new THREE.DirectionalLight(0x00e5ff, 2.2); rim.position.set(-4, 3, -3); scene.add(rim);
-    const heroSpot = new THREE.PointLight(0x00e5ff, 3.2, 8, 2); heroSpot.position.set(0, 3.1, 1.2); scene.add(heroSpot);
+    if (!isSoftware) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new THREE.Scene();
+        const envSky = new THREE.Mesh(
+          new THREE.SphereGeometry(10, 16, 12),
+          new THREE.MeshBasicMaterial({ color: 0x191B23, side: THREE.BackSide }),
+        );
+        envScene.add(envSky);
+        const envKey = new THREE.Mesh(
+          new THREE.PlaneGeometry(6, 6),
+          new THREE.MeshBasicMaterial({ color: 0xD9AD55, side: THREE.DoubleSide }),
+        );
+        envKey.position.set(3, 4, 4);
+        envKey.lookAt(0, 0, 0);
+        envScene.add(envKey);
+        const envTarget = pmrem.fromScene(envScene, 0.04);
+        scene.environment = envTarget.texture;
+        scene.environmentIntensity = 0.68;
+        pmrem.dispose();
+      } catch {}
+    }
 
-    // L_MainLobby_Hangar turntable + volumetric beam + rotating telemetry rings + atmospheric embers
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.62, 0.08, 48), new THREE.MeshStandardMaterial({ color: 0x0e141b, metalness: 0.88, roughness: 0.28 }));
+    scene.add(new THREE.HemisphereLight(0xB9BEC9, 0x101116, isSoftware ? 2.2 : 1.7));
+    const key = new THREE.DirectionalLight(0xE8C374, isSoftware ? 2.8 : 2.5); key.position.set(3, 6, 4); scene.add(key);
+    const rim = new THREE.DirectionalLight(0x42C9E8, 2.2); rim.position.set(-4, 3, -3); scene.add(rim);
+    const heroSpot = new THREE.PointLight(0xD9AD55, 2.6, 8, 2); heroSpot.position.set(0, 3.1, 1.4); scene.add(heroSpot);
+
+    // Obsidian & Gunmetal Citadel turntable + brushed Champagne Gold rings
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.62, 0.08, 48), new THREE.MeshStandardMaterial({ color: 0x101827, metalness: 0.92, roughness: 0.16 }));
     disc.position.y = 0; scene.add(disc);
-    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.66, 1.82, 0.06, 48), new THREE.MeshStandardMaterial({ color: 0x080b10, metalness: 0.92, roughness: 0.22 }));
+    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.66, 1.82, 0.06, 48), new THREE.MeshStandardMaterial({ color: 0x080B12, metalness: 0.92, roughness: 0.22 }));
     basePlinth.position.y = -0.07; scene.add(basePlinth);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.46, 0.024, 8, 64), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.46, 0.022, 8, 64), new THREE.MeshBasicMaterial({ color: 0x28D7FF }));
     ring.rotation.x = Math.PI / 2; ring.position.y = 0.05; scene.add(ring);
-    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.015, 8, 48), new THREE.MeshBasicMaterial({ color: 0xf5c451 }));
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.016, 8, 48), new THREE.MeshBasicMaterial({ color: 0xD9AD55 }));
     innerRing.rotation.x = Math.PI / 2; innerRing.position.y = 0.052; scene.add(innerRing);
-    const runicRing = new THREE.Mesh(new THREE.RingGeometry(1.58, 1.72, 24), new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.45, wireframe: true }));
+    const runicRing = new THREE.Mesh(new THREE.RingGeometry(1.56, 1.64, 48), new THREE.MeshBasicMaterial({ color: 0xD9AD55, side: THREE.DoubleSide, transparent: true, opacity: 0.34 }));
     runicRing.rotation.x = -Math.PI / 2; runicRing.position.y = 0.02; scene.add(runicRing);
     const volBeam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.65, 1.55, 3.6, 28, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+      new THREE.MeshBasicMaterial({ color: 0x28D7FF, transparent: true, opacity: 0.045, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
     volBeam.position.y = 1.85; scene.add(volBeam);
 
-    // Sanctuary Citadel Portal Arch + Brushed-Gold Pillars + Floating Crystals
-    const archMat = new THREE.MeshStandardMaterial({ color: 0x162238, metalness: 0.72, roughness: 0.36 });
-    const archGoldMat = new THREE.MeshStandardMaterial({ color: 0xd4a13e, emissive: 0x7c5312, emissiveIntensity: 0.5, metalness: 0.88, roughness: 0.28 });
+    // Obsidian Sanctuary Arch + Champagne Gold Pillars + Floating Crystals
+    const archMat = new THREE.MeshStandardMaterial({ color: 0x191E28, metalness: 0.78, roughness: 0.32 });
+    const archGoldMat = new THREE.MeshStandardMaterial({ color: 0xD9AD55, emissive: 0x7c5312, emissiveIntensity: 0.5, metalness: 0.88, roughness: 0.28 });
     const portalArch = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.09, 10, 48, Math.PI), archMat);
     portalArch.position.set(0, 1.5, -2.15); scene.add(portalArch);
     const portalGoldRim = new THREE.Mesh(new THREE.TorusGeometry(2.04, 0.035, 8, 48), archGoldMat);
@@ -262,19 +327,18 @@ export class UI {
     for (const px of [-2.15, 2.15]) {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.2, 8), archMat);
       col.position.set(px, 1.5, -2.15); scene.add(col);
-      const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.6 }));
+      const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0x28D7FF, emissive: 0x1582A1, emissiveIntensity: 1.5 }));
       cap.position.set(px, 3.35, -2.15); scene.add(cap);
     }
-    // Flanking squad holographic pedestals for Sanctuary depth
     for (const sx of [-1.85, 1.85]) {
-      const subPad = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 0.05, 28), new THREE.MeshStandardMaterial({ color: 0x0b1424, metalness: 0.85, roughness: 0.25 }));
+      const subPad = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 0.05, 28), new THREE.MeshStandardMaterial({ color: 0x080B12, metalness: 0.85, roughness: 0.25 }));
       subPad.position.set(sx, -0.02, -0.95); scene.add(subPad);
-      const subRing = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.015, 8, 32), new THREE.MeshBasicMaterial({ color: 0xd4a13e }));
+      const subRing = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.015, 8, 32), new THREE.MeshBasicMaterial({ color: 0xD9AD55 }));
       subRing.rotation.x = Math.PI / 2; subRing.position.set(sx, 0.01, -0.95); scene.add(subRing);
     }
 
-    // Subtle studio ember particles inside the turntable volume
-    const pCount = 72;
+    // Subtle ember particles inside the turntable volume
+    const pCount = isSoftware ? 28 : 72;
     const pPos = new Float32Array(pCount * 3);
     for (let i = 0; i < pCount; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -285,7 +349,7 @@ export class UI {
     }
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    const pMat = new THREE.PointsMaterial({ color: 0xd4a13e, size: 0.028, transparent: true, opacity: 0.65 });
+    const pMat = new THREE.PointsMaterial({ color: 0xD9AD55, size: 0.028, transparent: true, opacity: 0.65 });
     const particles = new THREE.Points(pGeo, pMat);
     scene.add(particles);
 
@@ -293,13 +357,16 @@ export class UI {
     scene.add(heroGroup);
 
     let current = null;
+    let petDrone = null;
     let arrivalAge = 0;
     const build = () => {
       if (current) heroGroup.remove(current);
+      if (petDrone) heroGroup.remove(petDrone);
       const hero = HEROES[this.app.selectedHero];
+      const faction = HERO_FACTION_LIGHTING[hero.id] || { key: 0x28D7FF, rim: 0xD9AD55 };
       const { root } = buildHero(hero.id, hero.colors, this.appearanceFor(hero.id));
-      const accentHex = hero.colors?.glow ?? 0x00e5ff;
-      rim.color.setHex(accentHex);
+      const accentHex = faction.key ?? hero.colors?.glow ?? 0x28D7FF;
+      rim.color.setHex(faction.rim ?? accentHex);
       heroSpot.color.setHex(accentHex);
       ring.material.color.setHex(accentHex);
       volBeam.material.color.setHex(accentHex);
@@ -307,6 +374,10 @@ export class UI {
       arrivalAge = 1.0;
       current = root;
       heroGroup.add(root);
+      const petId = this.app.profile?.equippedPet || 'aegis_spark';
+      petDrone = buildPetDrone(petId, accentHex);
+      petDrone.position.set(-0.92, 1.68, 0.35);
+      heroGroup.add(petDrone);
     };
     build();
     this.showcaseBuild = build;
@@ -332,6 +403,7 @@ export class UI {
     let lastW = 0, lastH = 0;
     const resize = () => {
       const w = container.clientWidth, h = container.clientHeight;
+      this.updateNavIndicator();
       if (w === 0 || (w === lastW && h === lastH)) return;
       lastW = w; lastH = h;
       renderer.setSize(w, h);
@@ -349,13 +421,16 @@ export class UI {
     window.addEventListener('pointerup', () => { dragging = false; container.style.cursor = 'grab'; });
 
     let t = 0;
-    const animate = () => {
+    let lastDraw = 0;
+    const animate = (now = 0) => {
       requestAnimationFrame(animate);
       if (!document.getElementById('screen-hub').classList.contains('active')) return;
       if (!document.getElementById('view-home').classList.contains('active')
           && !document.getElementById('view-heroes').classList.contains('active')
           && !document.getElementById('view-loadout').classList.contains('active')) return;
-      t += 0.016;
+      if (isSoftware && now - lastDraw < 110) return;
+      lastDraw = now;
+      t += isSoftware ? 0.06 : 0.016;
       resize();
       // Smooth 0.65s cubic spline camera blend
       camPos.lerp(targetCamPos, 0.09);
@@ -375,6 +450,11 @@ export class UI {
         particles.geometry.attributes.position.needsUpdate = true;
       }
       heroGroup.rotation.y = dragRot + (this.app.reduceMotion ? 0 : Math.sin(t * 0.35) * 0.35);
+      if (petDrone) {
+        petDrone.position.y = 1.68 + (this.app.reduceMotion ? 0 : Math.sin(t * 2.1) * 0.07);
+        petDrone.rotation.y = t * 0.8;
+        if (petDrone.userData.ring) petDrone.userData.ring.rotation.z = t * 1.4;
+      }
       if (current) {
         if (arrivalAge > 0) {
           arrivalAge = Math.max(0, arrivalAge - 0.04);
@@ -406,14 +486,16 @@ export class UI {
     for (const hero of HERO_LIST) {
       const isOwned = owned.has(hero.id) || hero.unlockLevel <= (profile?.level || 1);
       const isSelected = this.app.selectedHero === hero.id;
+      const faction = HERO_FACTION_LIGHTING[hero.id] || { key: 0x28D7FF, rim: 0xD9AD55, tag: 'SECTOR 9 OPERATIVE' };
       const card = document.createElement('div');
       card.className = `hero-card ${isSelected ? 'selected' : ''} ${isOwned ? '' : 'locked'}`;
+      card.style.borderTop = `2px solid ${numToHex(faction.key)}`;
       card.innerHTML = `
         <div class="card-select-dot"></div>
-        ${isOwned ? '' : `<div class="lock-tag chip warn">LVL ${hero.unlockLevel}</div>`}
+        ${isOwned ? `<div class="lock-tag chip" style="font-size:8.5px;border-color:${numToHex(faction.key)};color:${numToHex(faction.key)}">${faction.tag.split(' // ')[0]}</div>` : `<div class="lock-tag chip warn">LVL ${hero.unlockLevel}</div>`}
         <div class="hero-card-canvas"><canvas></canvas></div>
         <div class="hero-card-body">
-          <div class="role">${hero.role}</div>
+          <div class="role" style="color:${numToHex(faction.key)}">${hero.role}</div>
           <h4>${hero.name}</h4>
           <div class="desc">${hero.blurb.slice(0, 92)}…</div>
         </div>
@@ -443,6 +525,20 @@ export class UI {
     }
   }
 
+  getOffscreenRenderer() {
+    if (!this._thumbRenderer) {
+      this._thumbRenderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
+      this._thumbRenderer.setPixelRatio(1);
+      try {
+        const gl = this._thumbRenderer.getContext();
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        const rName = (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '';
+        this._thumbRenderer.isSoftwareThumb = /swiftshader|llvmpipe|software|basic render/i.test(rName);
+      } catch {}
+    }
+    return this._thumbRenderer;
+  }
+
   makeHeroThumb(canvas, hero) {
     const container = canvas.parentElement;
     const w = container.clientWidth || 240;
@@ -450,26 +546,25 @@ export class UI {
     canvas.width = w;
     canvas.height = h;
     // Reuse a single offscreen WebGLRenderer so opening the roster never spawns 4+ GPU contexts.
-    if (!this._thumbRenderer) {
-      this._thumbRenderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
-      this._thumbRenderer.setPixelRatio(1);
-    }
-    this._thumbRenderer.setSize(w, h, false);
+    const renderer = this.getOffscreenRenderer();
+    if (renderer.domElement.parentElement) renderer.domElement.parentElement.removeChild(renderer.domElement);
+    renderer.setSize(w, h, false);
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera(36, w / h, 0.1, 30);
     cam.position.set(0, 1.35, 3.5); cam.lookAt(0, 1.1, 0);
-    scene.add(new THREE.HemisphereLight(0x9fd4ff, 0x101725, 1.8));
-    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(2, 4, 3); scene.add(key);
-    const rim = new THREE.DirectionalLight(hero.colors.glow, 2.0); rim.position.set(-3, 2, -2); scene.add(rim);
+    scene.add(new THREE.HemisphereLight(0xB8C2CE, 0x080B12, 1.8));
+    const faction = HERO_FACTION_LIGHTING[hero.id] || { key: hero.colors.glow, rim: hero.colors.accent };
+    const key = new THREE.DirectionalLight(faction.key, 2.5); key.position.set(2, 4, 3); scene.add(key);
+    const rim = new THREE.DirectionalLight(faction.rim, 2.3); rim.position.set(-3, 2, -2); scene.add(rim);
     const { root } = buildHero(hero.id, hero.colors, this.appearanceFor(hero.id));
     scene.add(root);
-    this._thumbRenderer.render(scene, cam);
+    renderer.render(scene, cam);
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(this._thumbRenderer.domElement, 0, 0, w, h);
+      ctx.drawImage(renderer.domElement, 0, 0, w, h);
     }
-    return { renderer: this._thumbRenderer, scene, cam, done: true };
+    return { renderer, scene, cam, done: true };
   }
 
   renderHeroDetail(hero) {
@@ -606,15 +701,17 @@ export class UI {
     members.innerHTML = '';
     for (const m of lobby.members) {
       const hero = m.heroId ? HEROES[m.heroId] : null;
+      const faction = hero ? (HERO_FACTION_LIGHTING[hero.id] || { key: 0x28D7FF }) : { key: 0xD9AD55 };
       const el = document.createElement('div');
       el.className = 'lobby-member';
+      el.style.borderTop = `2px solid ${numToHex(faction.key)}`;
       el.innerHTML = `
         <div class="avatar">${esc(m.username.slice(0, 2).toUpperCase())}</div>
         <div class="info">
-          <div class="n">${esc(m.username)} ${m.isHost ? '<span class="chip ion" style="padding:2px 6px;font-size:8px">LEADER</span>' : ''}</div>
-          <div class="h">${hero ? hero.name : 'Selecting hero…'}</div>
+          <div class="n">${esc(m.username)} ${m.isHost ? '<span class="chip gold" style="padding:2px 6px;font-size:8px">LEADER</span>' : ''}</div>
+          <div class="h">${hero ? `${hero.name} · ${hero.role}` : 'Selecting hero…'}</div>
         </div>
-        <div class="chip ${m.ready ? 'good' : ''}">${m.ready ? 'Ready' : 'Waiting'}</div>
+        <div class="chip ${m.ready ? 'good' : ''}"><span class="pulse-dot" style="background:${m.ready ? 'var(--good)' : 'var(--gold)'}" aria-hidden="true"></span>${m.ready ? 'Ready' : 'Waiting'}</div>
       `;
       members.appendChild(el);
     }
@@ -654,18 +751,18 @@ export class UI {
     nexusSvg.innerHTML = `
       <div class="label mb-16">Specialization Nexus · ${esc(hero.name)}</div>
       <svg viewBox="0 0 380 112" width="100%" height="106" aria-hidden="true" style="display:block">
-        <circle cx="190" cy="86" r="14" fill="#101d24" stroke="#4cd8f0" stroke-width="2"/>
-        <circle cx="190" cy="86" r="6" fill="#e6b856"/>
+        <circle cx="190" cy="86" r="14" fill="#080B12" stroke="#28D7FF" stroke-width="2"/>
+        <circle cx="190" cy="86" r="6" fill="#D9AD55"/>
         ${entries.map(([id, node], i) => {
           const [x, y] = pts[i] || [190, 30];
           const unl = hp.unlockedSkills.includes(id);
           const avail = hp.skillPoints >= node.cost;
-          const col = unl ? '#e6b856' : avail ? '#2ee6a6' : '#3a5060';
+          const col = unl ? '#D9AD55' : avail ? '#34D399' : '#303945';
           return `
             <line x1="190" y1="74" x2="${x}" y2="${y + 12}" stroke="${col}" stroke-width="${unl ? 2.4 : 1.4}" stroke-dasharray="${unl ? '' : '4 3'}"/>
-            <circle cx="${x}" cy="${y}" r="14" fill="#0d181f" stroke="${col}" stroke-width="2"/>
+            <circle cx="${x}" cy="${y}" r="14" fill="#080B12" stroke="${col}" stroke-width="2"/>
             <text x="${x}" y="${y + 4}" fill="${col}" font-size="11" font-weight="700" text-anchor="middle">${unl ? 'ON' : i + 1}</text>
-            <text x="${x}" y="${y + 26}" fill="#a5bac9" font-size="9" font-family="sans-serif" text-anchor="middle">${esc(node.name)}</text>
+            <text x="${x}" y="${y + 26}" fill="#B8C2CE" font-size="9" font-family="sans-serif" text-anchor="middle">${esc(node.name)}</text>
           `;
         }).join('')}
       </svg>
@@ -841,6 +938,7 @@ export class UI {
     const claimableCount = bp.tiers.reduce((n, t) => n + (t.unlocked && !t.freeClaimed ? 1 : 0) + (t.unlocked && bp.premiumUnlocked && !t.premiumClaimed ? 1 : 0), 0);
     const claimAllBtn = document.getElementById('bp-claim-all');
     claimAllBtn.disabled = claimableCount === 0;
+    claimAllBtn.classList.toggle('btn-shimmer', claimableCount > 0);
     claimAllBtn.textContent = claimableCount > 0 ? `Claim All (${claimableCount})` : 'Nothing to Claim';
     claimAllBtn.onclick = async () => {
       try {
@@ -933,8 +1031,14 @@ export class UI {
       </div>
     `).join('');
 
+    const histEl = document.getElementById('history-table');
+    const lbEl = document.getElementById('leaderboard-table');
+    if (histEl) histEl.innerHTML = '<div class="skeleton-line"></div><div class="skeleton-line short"></div>';
+    if (lbEl) lbEl.innerHTML = '<div class="skeleton-line"></div><div class="skeleton-line short"></div>';
+
     this.app.net.api('/api/match-history').then((rows) => {
       const tbl = document.getElementById('history-table');
+      if (!tbl) return;
       if (!rows.length) { tbl.innerHTML = `<div class="empty-state"><div class="ic">◈</div><p>No matches recorded yet.</p></div>`; return; }
       tbl.innerHTML = `<table class="table"><thead><tr><th>Mission</th><th>Result</th><th>Duration</th><th>Squad</th><th>XP</th></tr></thead><tbody>${rows.map((r) => `
         <tr><td>${MISSIONS[r.mission_id]?.name || r.mission_id}</td>
@@ -946,9 +1050,10 @@ export class UI {
 
     this.app.net.api('/api/leaderboard').then((rows) => {
       const tbl = document.getElementById('leaderboard-table');
+      if (!tbl) return;
       if (!rows.length) { tbl.innerHTML = `<div class="empty-state"><p>No ranked heroes yet.</p></div>`; return; }
       tbl.innerHTML = `<table class="table"><thead><tr><th>#</th><th>Hero Callsign</th><th>Level</th><th>Total XP</th><th>Missions</th><th>Titans</th></tr></thead><tbody>${rows.map((r, i) => `
-        <tr><td class="mono">${i + 1}</td><td>${r.username}</td><td>${r.level}</td><td class="text-amber">${r.total_xp.toLocaleString()}</td><td>${r.missions_completed}</td><td>${r.boss_kills}</td></tr>`).join('')}</tbody></table>`;
+        <tr><td class="mono">${i + 1}</td><td>${esc(r.username)}</td><td>${r.level}</td><td class="text-amber">${r.total_xp.toLocaleString()}</td><td>${r.missions_completed}</td><td>${r.boss_kills}</td></tr>`).join('')}</tbody></table>`;
     }).catch(() => {});
   }
 
@@ -1049,7 +1154,7 @@ export class UI {
         const pct = p.hp / p.maxHp * 100;
         return `<div class="team-member ${p.state === 'downed' ? 'downed' : ''}">
           <div style="flex:1">
-            <div class="flex between"><span class="tm-name">${p.username}</span><span class="tm-hero">${h?.name.split(' ')[0] || ''}</span></div>
+            <div class="flex between"><span class="tm-name">${esc(p.username)}</span><span class="tm-hero">${h?.name.split(' ')[0] || ''}</span></div>
             <div class="tm-bar"><div class="tm-fill ${pct < 30 ? 'low' : ''}" style="width:${pct}%"></div></div>
           </div>
         </div>`;
@@ -1214,13 +1319,17 @@ export class UI {
     const worldWidth = half * 2;
     const scale = W / worldWidth;
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(8,16,32,0.92)';
+    ctx.fillStyle = 'rgba(8, 11, 18, 0.92)';
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(200,155,60,0.22)';
+    ctx.strokeStyle = 'rgba(184, 194, 206, 0.16)';
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
       ctx.beginPath(); ctx.moveTo(i * W / 4, 0); ctx.lineTo(i * W / 4, H); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i * H / 4); ctx.lineTo(W, i * H / 4); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(217, 173, 85, 0.22)';
+    for (const f of [0.18, 0.34, 0.48]) {
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, W * f, 0, Math.PI * 2); ctx.stroke();
     }
     const tx = (x) => (x + half) * scale;
     const tz = (z) => (z + half) * scale;
@@ -1263,23 +1372,35 @@ export class UI {
     }
     // enemies
     for (const e of snap.enemies) {
-      ctx.fillStyle = e.stealthed ? 'rgba(200,200,200,0.3)' : '#ff8844';
-      ctx.beginPath(); ctx.arc(tx(e.x), tz(e.z), 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = e.stealthed ? 'rgba(200,200,200,0.3)' : '#A52D42';
+      ctx.beginPath(); ctx.arc(tx(e.x), tz(e.z), 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#FF6B4A'; ctx.lineWidth = 1; ctx.stroke();
     }
     // boss
     if (snap.boss) {
-      ctx.fillStyle = '#ff3b2f';
+      ctx.fillStyle = '#D6455D';
       ctx.beginPath(); ctx.arc(tx(snap.boss.x), tz(snap.boss.z), 7, 0, Math.PI * 2); ctx.fill();
     }
     // team
     for (const p of snap.players) {
       const isMe = String(p.id) === String(game.myId);
-      ctx.fillStyle = isMe ? '#5fc9ff' : '#46e6a0';
-      ctx.beginPath(); ctx.arc(tx(p.x), tz(p.z), isMe ? 5 : 4, 0, Math.PI * 2); ctx.fill();
-      // facing
-      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(tx(p.x), tz(p.z));
-      ctx.lineTo(tx(p.x) + Math.sin(p.yaw) * 9, tz(p.z) + Math.cos(p.yaw) * 9); ctx.stroke();
+      const px = tx(p.x), pz = tz(p.z);
+      ctx.fillStyle = isMe ? '#28D7FF' : '#34D399';
+      if (isMe) {
+        const ang = -(p.yaw || 0);
+        ctx.save();
+        ctx.translate(px, pz);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(0, 7); ctx.lineTo(-5, -5); ctx.lineTo(5, -5); ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.beginPath(); ctx.arc(px, pz, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px, pz);
+        ctx.lineTo(px + Math.sin(p.yaw) * 9, pz + Math.cos(p.yaw) * 9); ctx.stroke();
+      }
     }
   }
 
@@ -1347,7 +1468,7 @@ export class UI {
     const teamEl = document.getElementById('result-team');
     if (payload.results.length > 1) {
       teamEl.innerHTML = `<div class="label mb-16">Squad Breakdown</div><table class="table"><thead><tr><th>Hero</th><th>Eliminations</th><th>Damage</th><th>Revives</th><th>XP</th></tr></thead><tbody>${payload.results.map((r) => `
-        <tr><td>${r.username}</td><td>${r.kills}</td><td>${r.damageDealt.toLocaleString()}</td><td>${r.revives}</td><td class="text-amber">+${r.xpEarned}</td></tr>`).join('')}</tbody></table>`;
+        <tr><td>${esc(r.username)}</td><td>${r.kills}</td><td>${r.damageDealt.toLocaleString()}</td><td>${r.revives}</td><td class="text-amber">+${r.xpEarned}</td></tr>`).join('')}</tbody></table>`;
     } else teamEl.innerHTML = '';
 
     // achievements

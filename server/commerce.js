@@ -321,6 +321,13 @@ export class CommerceService {
 
       const ts = nowSec();
       const prod = this.db.prepare('SELECT * FROM products WHERE sku = ?').get(tx.sku);
+      if (!allowOwnerSelfSandbox && prod?.kind === 'battle_pass_premium') {
+        const bp = this.db.prepare('SELECT claimed_tiers_json FROM battle_pass_progress WHERE user_id = ?').get(tx.user_id);
+        const claimed = JSON.parse(bp?.claimed_tiers_json || '[]');
+        if (claimed.some((k) => String(k).startsWith('premium_'))) {
+          throw new AccountError('rewards_already_claimed', 'Cannot self-refund Battle Pass after claiming premium rewards.', 409);
+        }
+      }
       this.db.prepare(`
         INSERT INTO refunds (tx_id, reason, amount_minor, processed_by, created_at)
         VALUES (?, ?, ?, ?, ?)

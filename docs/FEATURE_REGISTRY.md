@@ -5,7 +5,7 @@
 > document and the truth will diverge (which is the exact failure this registry exists
 > to prevent).
 
-Generated: 2026-12-21T14:26:13.369Z
+Generated: 2026-12-27T09:56:56.982Z
 
 ## Summary
 

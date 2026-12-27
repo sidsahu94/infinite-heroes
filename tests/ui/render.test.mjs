@@ -128,7 +128,8 @@ async function main() {
   await page.keyboard.press('KeyQ');
   await page.waitForTimeout(500);
   await page.keyboard.press('KeyF');
-  await page.waitForTimeout(900);
+  await page.waitForFunction(() => window.__castEvents.length >= 1, null, { timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(400);
   const castInfo = await page.evaluate(() => {
     const snap = window.app.game.hudState;
     const me = snap?.players.find((p) => String(p.id) === String(window.app.game.myId));

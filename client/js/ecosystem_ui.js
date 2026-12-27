@@ -22,12 +22,7 @@ import {
   CREATOR_PALETTE, CREATOR_BIOMES, CREATOR_ACTIONS, validateCustomMap,
 } from '../../shared/creator.js';
 import { buildHero } from './models.js';
-
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
-}
+import { esc } from './components.js';
 
 export class EcosystemUI {
   constructor(app, ui) {
@@ -142,13 +137,27 @@ export class EcosystemUI {
     }
   }
 
+  biomeArtSvg(id) {
+    const vistas = {
+      neo_metropolis: `<svg viewBox="0 0 80 48" aria-hidden="true"><rect width="80" height="48" fill="#080B12"/><rect x="8" y="16" width="12" height="32" fill="#101827" stroke="#28D7FF" stroke-width="0.8"/><rect x="24" y="8" width="14" height="40" fill="#191E28" stroke="#D9AD55" stroke-width="0.8"/><rect x="42" y="18" width="11" height="30" fill="#101827" stroke="#28D7FF" stroke-width="0.8"/><rect x="57" y="12" width="15" height="36" fill="#191E28" stroke="#303945" stroke-width="0.8"/><line x1="0" y1="43" x2="80" y2="43" stroke="#28D7FF" stroke-width="1"/></svg>`,
+      forbidden_vault: `<svg viewBox="0 0 80 48" aria-hidden="true"><rect width="80" height="48" fill="#080B12"/><polygon points="14,44 22,12 30,44" fill="#191E28" stroke="#D9AD55" stroke-width="0.9"/><polygon points="50,44 58,12 66,44" fill="#191E28" stroke="#D9AD55" stroke-width="0.9"/><circle cx="40" cy="24" r="10" fill="none" stroke="#9278C8" stroke-width="1.2"/><polygon points="40,17 44,24 40,31 36,24" fill="#D9AD55"/></svg>`,
+      arctic_citadel: `<svg viewBox="0 0 80 48" aria-hidden="true"><rect width="80" height="48" fill="#080B12"/><polygon points="4,46 18,16 32,46" fill="#101827" stroke="#28D7FF" stroke-width="0.9"/><polygon points="26,46 42,8 58,46" fill="#191E28" stroke="#E8E9E6" stroke-width="0.9"/><polygon points="48,46 62,18 76,46" fill="#101827" stroke="#28D7FF" stroke-width="0.9"/><line x1="0" y1="46" x2="80" y2="46" stroke="#B8C2CE" stroke-width="1"/></svg>`,
+      astral_ring: `<svg viewBox="0 0 80 48" aria-hidden="true"><rect width="80" height="48" fill="#050505"/><ellipse cx="40" cy="26" rx="30" ry="10" fill="none" stroke="#9278C8" stroke-width="1.2"/><ellipse cx="40" cy="26" rx="18" ry="6" fill="none" stroke="#28D7FF" stroke-width="1"/><circle cx="40" cy="24" r="6" fill="#101827" stroke="#D9AD55" stroke-width="1.2"/></svg>`,
+      harbor_docks: `<svg viewBox="0 0 80 48" aria-hidden="true"><rect width="80" height="48" fill="#080B12"/><polyline points="12,38 12,12 34,12" fill="none" stroke="#F5A623" stroke-width="1.2"/><rect x="44" y="20" width="24" height="16" fill="#191E28" stroke="#303945" stroke-width="0.9"/><path d="M0 40 Q20 36 40 40 T80 40" fill="none" stroke="#28D7FF" stroke-width="1.1"/></svg>`,
+    };
+    return vistas[id] || vistas.neo_metropolis;
+  }
+
   renderBiomeSelector() {
     const host = document.getElementById('biome-selector');
     if (!host) return;
     host.innerHTML = Object.values(ARENA_BIOMES).map((b) => `
       <button type="button" class="biome-pill ${this.selectedBiome === b.id ? 'active' : ''}" data-biome="${b.id}">
-        <span class="bp-name">${b.name}</span>
-        <span class="bp-sub">${b.subtitle}</span>
+        <div class="biome-vista">${this.biomeArtSvg(b.id)}</div>
+        <div class="biome-meta">
+          <span class="bp-name">${b.name}</span>
+          <span class="bp-sub">${b.subtitle}</span>
+        </div>
       </button>
     `).join('');
     host.querySelectorAll('[data-biome]').forEach((btn) => {
@@ -298,6 +307,9 @@ export class EcosystemUI {
   async renderLoadoutView() {
     const host = document.getElementById('loadout-root');
     if (!host) return;
+    if (!host.dataset.loaded) {
+      host.innerHTML = '<div class="panel panel-pad"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>';
+    }
     try {
       const [armory, catalog, walletData, petsData] = await Promise.all([
         this.app.net.api('/api/armory'),
@@ -311,6 +323,7 @@ export class EcosystemUI {
       const byId = new Map(armory.weapons.map((w) => [w.id, w]));
       const eqPrimary = byId.get(cur.primary) || armory.weapons[0];
 
+      host.dataset.loaded = '1';
       host.innerHTML = `
         <div class="armory-grid">
           <div class="panel panel-pad">
@@ -334,10 +347,27 @@ export class EcosystemUI {
 
           <div class="panel panel-pad">
             <div class="flex between items-center">
-              <div class="label">Forge &amp; Upgrade · Weapon Telemetry</div>
+              <div class="label flex items-center gap-8">Forge &amp; Upgrade · Weapon Telemetry <span class="telemetry-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
               <span class="chip good">SYNC 100%</span>
             </div>
-            <h3 class="h-display" style="font-size:24px;margin:6px 0 12px">${eqPrimary?.name}</h3>
+            <h3 class="h-display" style="font-size:24px;margin:6px 0 8px">${eqPrimary?.name}</h3>
+            <div class="weapon-blueprint-box" aria-hidden="true">
+              <svg viewBox="0 0 360 72" width="100%" height="62">
+                <g stroke="#303945" stroke-width="0.7" fill="none">
+                  <line x1="0" y1="36" x2="360" y2="36" stroke-dasharray="4 4"/>
+                  <line x1="180" y1="6" x2="180" y2="66" stroke-dasharray="4 4"/>
+                </g>
+                <g stroke="#28D7FF" stroke-width="1.3" fill="#101827">
+                  <rect x="34" y="28" width="46" height="18" rx="1"/>
+                  <polygon points="80,22 214,22 224,30 224,42 198,46 80,46"/>
+                  <rect x="224" y="28" width="96" height="8"/>
+                  <rect x="116" y="13" width="48" height="8" stroke="#D9AD55"/>
+                  <polygon points="146,46 168,46 160,64 140,64" stroke="#D9AD55"/>
+                </g>
+                <text x="12" y="14" fill="#B8C2CE" font-size="8" font-family="monospace">CALIBER // COIL MK-IX</text>
+                <text x="242" y="14" fill="#D9AD55" font-size="8" font-family="monospace">${esc(String(eqPrimary?.range || '120m').toUpperCase())} EFF</text>
+              </svg>
+            </div>
             <div class="stat-row"><span class="k">Base Damage</span><span class="v">${eqPrimary?.damage} <span class="text-good">(+12% Mastery Ready)</span></span></div>
             <div class="stat-row"><span class="k">Fire Rate</span><span class="v">${eqPrimary?.fireRate}</span></div>
             <div class="stat-row"><span class="k">Accuracy</span><span class="v">${eqPrimary?.accuracy}</span></div>
@@ -567,6 +597,7 @@ export class EcosystemUI {
         } catch (e) { this.ui.toast(e.message, 'error'); }
       });
     } catch (e) {
+      host.dataset.loaded = '1';
       host.innerHTML = `<div class="empty-state"><p>${esc(e.message)}</p></div>`;
     }
   }
@@ -581,6 +612,7 @@ export class EcosystemUI {
     try {
       const bp = await this.app.net.api('/api/battlepass');
       const pct = Math.round((bp.tierXpProgress / bp.xpPerTier) * 100);
+      host.dataset.loaded = '1';
       host.innerHTML = `
         <div class="panel panel-pad mb-16">
           <div class="flex between items-center" style="flex-wrap:wrap;gap:12px">
@@ -654,6 +686,7 @@ export class EcosystemUI {
         });
       });
     } catch (e) {
+      host.dataset.loaded = '1';
       host.innerHTML = `<div class="empty-state"><p>${esc(e.message)}</p></div>`;
     }
   }
@@ -670,7 +703,7 @@ export class EcosystemUI {
       <div class="flex gap-8 mb-16" style="flex-wrap:wrap">
         ${tabs.map((t) => `<button type="button" class="btn sm ${this.activeSocialTab === t ? 'primary' : 'ghost'}" data-soc-tab="${t}">${t.toUpperCase()}</button>`).join('')}
       </div>
-      <div id="social-tab-body">Loading…</div>
+      <div id="social-tab-body"><div class="panel panel-pad"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div></div>
     `;
     host.querySelectorAll('[data-soc-tab]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -680,10 +713,14 @@ export class EcosystemUI {
     });
 
     const body = document.getElementById('social-tab-body');
-    if (this.activeSocialTab === 'friends') await this.#renderFriendsTab(body);
-    else if (this.activeSocialTab === 'guilds') await this.#renderGuildsTab(body);
-    else if (this.activeSocialTab === 'quizzes') await this.#renderQuizzesTab(body);
-    else await this.#renderSafetyTab(body);
+    try {
+      if (this.activeSocialTab === 'friends') await this.#renderFriendsTab(body);
+      else if (this.activeSocialTab === 'guilds') await this.#renderGuildsTab(body);
+      else if (this.activeSocialTab === 'quizzes') await this.#renderQuizzesTab(body);
+      else await this.#renderSafetyTab(body);
+    } catch (e) {
+      if (body) body.innerHTML = `<div class="panel panel-pad"><p class="text-faint">${esc(e.message || 'Unable to load social view.')}</p></div>`;
+    }
   }
 
   async #renderFriendsTab(body) {
@@ -945,84 +982,135 @@ export class EcosystemUI {
   async renderHqView() {
     const host = document.getElementById('hq-root');
     if (!host) return;
-    const hq = await this.app.net.api('/api/hq');
-    host.innerHTML = `
-      <div class="grid-2">
-        <div class="panel panel-pad">
-          <div class="label mb-16">Penthouse Holographic Pedestals</div>
-          <div id="hq-stage" style="height:280px;position:relative;border:1px solid var(--edge);border-radius:3px;overflow:hidden;background:radial-gradient(ellipse at 50% 80%,rgba(95,201,255,0.16),#060912)">
-            <canvas id="hq-canvas" style="width:100%;height:100%"></canvas>
-          </div>
-        </div>
-        <div class="panel panel-pad">
-          <div class="label mb-16">Sanctuary Configuration</div>
-          <div class="field">
-            <label for="hq-theme">HQ Theme</label>
-            <select id="hq-theme" class="ui-select">
-              <option value="penthouse_skyline" ${hq.theme === 'penthouse_skyline' ? 'selected' : ''}>Neo-Metropolis Skyline Penthouse</option>
-              <option value="orbital_command" ${hq.theme === 'orbital_command' ? 'selected' : ''}>Orbital Command Deck</option>
-              <option value="vault_sanctuary" ${hq.theme === 'vault_sanctuary' ? 'selected' : ''}>Sundered Sky Sanctuary</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Featured Hologram Pedestals (3 Slots)</label>
-            <div class="flex gap-8" style="flex-wrap:wrap">
-              ${[0, 1, 2].map((idx) => `
-                <select class="ui-select hq-disp" data-slot="${idx}" style="flex:1;min-width:120px">
-                  ${HERO_LIST.map((h) => `<option value="${h.id}" ${hq.displays[idx] === h.id ? 'selected' : ''}>${h.name}</option>`).join('')}
-                </select>`).join('')}
+    if (!host.dataset.loaded) {
+      host.innerHTML = '<div class="panel panel-pad"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>';
+    }
+    try {
+      const hq = await this.app.net.api('/api/hq');
+      host.dataset.loaded = '1';
+      host.innerHTML = `
+        <div class="grid-2">
+          <div class="panel panel-pad">
+            <div class="label mb-16">Penthouse Holographic Pedestals</div>
+            <div id="hq-stage" style="height:280px;position:relative;border:1px solid var(--edge);border-radius:2px;overflow:hidden;background:var(--bg-0)">
+              <div class="skeleton-line" style="margin:24px"></div>
             </div>
           </div>
-          <button type="button" class="btn primary mt-16" id="hq-save">Save Headquarters</button>
+          <div class="panel panel-pad">
+            <div class="label mb-16">Sanctuary Configuration</div>
+            <div class="field">
+              <label for="hq-theme">HQ Theme</label>
+              <select id="hq-theme" class="ui-select">
+                <option value="penthouse_skyline" ${hq.theme === 'penthouse_skyline' ? 'selected' : ''}>Neo-Metropolis Skyline Penthouse</option>
+                <option value="orbital_command" ${hq.theme === 'orbital_command' ? 'selected' : ''}>Orbital Command Deck</option>
+                <option value="vault_sanctuary" ${hq.theme === 'vault_sanctuary' ? 'selected' : ''}>Sundered Sky Sanctuary</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Featured Hologram Pedestals (3 Slots)</label>
+              <div class="flex gap-8" style="flex-wrap:wrap">
+                ${[0, 1, 2].map((idx) => `
+                  <select class="ui-select hq-disp" data-slot="${idx}" aria-label="Pedestal slot ${idx + 1}" style="flex:1;min-width:120px">
+                    ${HERO_LIST.map((h) => `<option value="${h.id}" ${hq.displays[idx] === h.id ? 'selected' : ''}>${h.name}</option>`).join('')}
+                  </select>`).join('')}
+              </div>
+            </div>
+            <button type="button" class="btn primary mt-16" id="hq-save">Save Headquarters</button>
+          </div>
         </div>
-      </div>
-    `;
+      `;
 
-    this.#drawHqStage(hq.displays);
-    document.getElementById('hq-save')?.addEventListener('click', async () => {
-      const displays = [...document.querySelectorAll('.hq-disp')].map((s) => s.value);
-      const theme = document.getElementById('hq-theme').value;
-      const saved = await this.app.net.api('/api/hq', { method: 'POST', body: JSON.stringify({ theme, displays, trophies: hq.trophies }) });
-      this.ui.toast('Hero Headquarters saved', 'good');
-      this.#drawHqStage(saved.displays);
-    });
+      this.#drawHqStage(hq.displays, hq.theme);
+      document.getElementById('hq-save')?.addEventListener('click', async () => {
+        try {
+          const displays = [...document.querySelectorAll('.hq-disp')].map((s) => s.value);
+          const theme = document.getElementById('hq-theme').value;
+          const saved = await this.app.net.api('/api/hq', { method: 'POST', body: JSON.stringify({ theme, displays, trophies: hq.trophies }) });
+          this.ui.toast('Hero Headquarters saved', 'good');
+          this.#drawHqStage(saved.displays, saved.theme);
+        } catch (e) { this.ui.toast(e.message, 'error'); }
+      });
+    } catch (e) {
+      host.innerHTML = `<div class="panel panel-pad"><p class="text-faint">${esc(e.message || 'Unable to load Hero HQ.')}</p></div>`;
+    }
   }
 
-  #drawHqStage(displays) {
-    const canvas = document.getElementById('hq-canvas');
-    if (!canvas) return;
-    const w = canvas.parentElement.clientWidth || 480;
-    const h = 280;
-    canvas.width = w; canvas.height = h;
-    if (!this.hqRenderer) {
-      this.hqRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-      this.hqRenderer.setPixelRatio(1);
-    }
-    this.hqRenderer.setSize(w, h, false);
+  #drawHqStage(displays, theme = 'penthouse_skyline') {
+    const stage = document.getElementById('hq-stage');
+    if (!stage) return;
+    const rawW = stage.clientWidth || 480;
+    const renderer = this.ui.getOffscreenRenderer();
+    const w = renderer.isSoftwareThumb ? Math.min(rawW, 340) : rawW;
+    const h = renderer.isSoftwareThumb ? 170 : 280;
+    // Mount the shared offscreen WebGL canvas directly inside #hq-stage (avoids ReadPixels GPU stalls)
+    const cv = renderer.domElement;
+    cv.id = 'hq-canvas';
+    cv.style.cssText = 'width:100%;height:100%;display:block';
+    renderer.setSize(w, h, false);
     const scene = new THREE.Scene();
-    const cam = new THREE.PerspectiveCamera(36, w / h, 0.1, 40);
-    cam.position.set(0, 2.0, 6.2); cam.lookAt(0, 1.1, 0);
-    scene.add(new THREE.HemisphereLight(0x9fd4ff, 0x101725, 1.7));
-    const key = new THREE.DirectionalLight(0xffd166, 2.0); key.position.set(4, 6, 5); scene.add(key);
+    const themeFog = theme === 'orbital_command' ? 0x08131E : theme === 'vault_sanctuary' ? 0x140E0A : 0x080B12;
+    scene.background = new THREE.Color(themeFog);
+    const cam = new THREE.PerspectiveCamera(36, rawW / 280, 0.1, 50);
+    cam.position.set(0, 2.05, 6.4); cam.lookAt(0, 1.15, 0);
+    scene.add(new THREE.HemisphereLight(0xB8C2CE, 0x080B12, 1.85));
+    const key = new THREE.DirectionalLight(0xD9AD55, 2.2); key.position.set(4, 6, 5); scene.add(key);
+    const skyRim = new THREE.DirectionalLight(theme === 'vault_sanctuary' ? 0xF5A623 : 0x28D7FF, 1.7);
+    skyRim.position.set(-4, 4, -5); scene.add(skyRim);
+
+    // Penthouse architectural deck, perimeter gold rail & skyline backdrop silhouettes
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(9.6, 0.14, 5.2),
+      new THREE.MeshStandardMaterial({ color: 0x101827, metalness: 0.86, roughness: 0.22 }),
+    );
+    deck.position.set(0, -0.07, -0.4);
+    scene.add(deck);
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(9.4, 0.04, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0xD9AD55 }),
+    );
+    rail.position.set(0, 0.55, -2.85);
+    scene.add(rail);
+    const towerMat = new THREE.MeshBasicMaterial({ color: 0x191E28 });
+    const winMat = new THREE.MeshBasicMaterial({ color: theme === 'vault_sanctuary' ? 0xD9AD55 : 0x28D7FF });
+    for (const [tx, th, tw] of [[-4.2, 4.4, 0.9], [-2.5, 5.6, 1.1], [-0.9, 3.8, 0.8], [1.1, 6.1, 1.2], [2.9, 4.8, 1.0], [4.5, 5.2, 0.9]]) {
+      const tMesh = new THREE.Mesh(new THREE.BoxGeometry(tw, th, 0.5), towerMat);
+      tMesh.position.set(tx, th * 0.45 - 0.6, -6.5);
+      scene.add(tMesh);
+      const beacon = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.55, 0.06, 0.52), winMat);
+      beacon.position.set(tx, th * 0.86 - 0.6, -6.48);
+      scene.add(beacon);
+    }
 
     displays.slice(0, 3).forEach((hid, i) => {
       const hero = HEROES[hid] || HEROES.vector_warden;
-      const x = (i - 1) * 1.8;
+      const x = (i - 1) * 1.85;
       const disc = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.65, 0.78, 0.12, 24),
-        new THREE.MeshStandardMaterial({ color: 0x1a2334, emissive: hero.colors.glow, emissiveIntensity: 0.35 }),
+        new THREE.CylinderGeometry(0.65, 0.78, 0.12, 16),
+        new THREE.MeshStandardMaterial({ color: 0x191E28, emissive: hero.colors.glow, emissiveIntensity: 0.35, metalness: 0.85, roughness: 0.25 }),
       );
       disc.position.set(x, 0.06, 0);
       scene.add(disc);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.68, 0.015, 6, 28),
+        new THREE.MeshBasicMaterial({ color: 0xD9AD55 }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(x, 0.13, 0);
+      scene.add(ring);
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.64, 2.3, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: hero.colors.glow, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      beam.position.set(x, 1.25, 0);
+      scene.add(beam);
       const custom = this.app.profile?.customizations?.[hid];
       const hp = this.app.profile?.heroes?.find((x2) => x2.heroId === hid);
       const { root } = buildHero(hid, hero.colors, { equippedCosmetic: hp?.equippedCosmetic, customization: custom });
       root.position.set(x, 0.12, 0);
       scene.add(root);
     });
-    this.hqRenderer.render(scene, cam);
-    const ctx = canvas.getContext('2d');
-    if (ctx) { ctx.clearRect(0, 0, w, h); ctx.drawImage(this.hqRenderer.domElement, 0, 0, w, h); }
+    renderer.render(scene, cam);
+    stage.replaceChildren(cv);
   }
 
   /* ══════════════════════════════════════════════════════════════════ */
@@ -1045,7 +1133,7 @@ export class EcosystemUI {
             `).join('')}
           </div>
           <div class="divider"></div>
-          <div class="field"><label>Map Title</label><input id="cr-title" type="text" class="ui-input" value="${s.title}" /></div>
+          <div class="field"><label for="cr-title">Map Title</label><input id="cr-title" type="text" class="ui-input" value="${esc(s.title)}" /></div>
           <div class="field">
             <label>Biome</label>
             <select id="cr-biome" class="ui-select">
@@ -1242,6 +1330,11 @@ export class EcosystemUI {
     const upgCard = document.getElementById('guest-upgrade-card');
     if (upgCard) {
       upgCard.style.display = this.app.profile?.isGuest ? 'block' : 'none';
+      const upgForm = document.getElementById('guest-upgrade-form');
+      if (upgForm && !upgForm.dataset.bound) {
+        upgForm.dataset.bound = '1';
+        upgForm.addEventListener('submit', (e) => e.preventDefault());
+      }
       const upgBtn = document.getElementById('guest-upgrade-btn');
       if (upgBtn && !upgBtn.dataset.bound) {
         upgBtn.dataset.bound = '1';

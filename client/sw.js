@@ -1,10 +1,12 @@
-const CACHE_NAME = 'ih-shell-v1';
+const CACHE_NAME = 'ih-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
   '/icon.svg',
   '/css/theme.css',
+  '/css/components.css',
   '/css/main.css',
+  '/js/components.js',
   '/js/main.js',
   '/js/net.js',
   '/js/ui.js',
@@ -34,13 +36,15 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws') || url.pathname === '/healthz') return;
 
-  // Network-first with offline shell cache fallback so updates arrive immediately
+  // Network-first with offline shell cache fallback; guard non-navigation assets against HTML fallback cache poisoning
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok) {
+        const ctype = res.headers.get('content-type') || '';
+        const isNav = req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html');
+        if (res.ok && !res.redirected && (isNav || !ctype.includes('text/html'))) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
         }

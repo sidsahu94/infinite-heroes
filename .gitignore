@@ -12,3 +12,4 @@ data/*.db-shm
 dist-cdn/
 audit/lighthouse-report.json
 tests/screenshots/
+project-code.txt

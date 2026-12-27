@@ -34,6 +34,9 @@ export class Net {
     let body = null;
     try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text }; }
     if (!res.ok) {
+      if (res.status === 401 && this.token && !String(path).startsWith('/api/auth/')) {
+        this.emit('session_invalid', { code: 401 });
+      }
       const err = new Error(body?.message || `Request failed (${res.status})`);
       err.code = body?.error;
       err.status = res.status;
@@ -62,8 +65,12 @@ export class Net {
 
   setToken(token) {
     this.token = token;
-    if (token) localStorage.setItem('ih_token', token);
-    else localStorage.removeItem('ih_token');
+    if (token) {
+      this.shouldReconnect = true;
+      localStorage.setItem('ih_token', token);
+    } else {
+      localStorage.removeItem('ih_token');
+    }
   }
 
   logout() {

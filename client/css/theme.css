@@ -1,39 +1,68 @@
 /* ==========================================================================
-   INFINITE HEROES - Sanctuary Navy-Slate & Brushed-Gold Theme
-   Crisp Chamfered Panels · Brushed-Gold Bevels · Zero Neon/Glass Slop
+   INFINITE HEROES - Sector 9 AAA Military-Fantasy Master Design Tokens
+   Single Source of Truth · OLED Canvas, Obsidian, Gunmetal, Gold & Cyan
    ========================================================================== */
 
 :root {
-  /* A. Deep Navy-Slate Elevation Layers */
-  --bg-void: #050912;
-  --bg-obsidian: #091120;
-  --bg-elevated: #101C33;
-  --bg-glass: #0B1528;
-  --border-hairline: rgba(200, 155, 60, 0.28);
-  --border-specular: rgba(231, 196, 109, 0.56);
+  /* A. OLED & Architectural Elevation Surfaces */
+  --bg-void: #050505;
+  --bg-obsidian: #080B12;
+  --bg-navy: #101827;
+  --bg-glass: #191E28;
+  --bg-elevated: #232A36;
+  --bg-gunmetal: #303945;
+  --bg-burgundy: #3D121E;
+  --bg-hud: rgba(12, 18, 30, 0.84);
 
-  /* B. Brand & Class Accents */
-  --accent-aurora-cyan: #38BDF8;
-  --accent-emerald-pulse: #10B981;
-  --accent-sovereign-gold: #D4A13E;
-  --accent-crimson-flare: #E11D48;
-  --accent-astral-violet: #D97706;
-  --accent-solar-amber: #EA580C;
+  /* B. Brushed Silver & Champagne Gold Specular Borders */
+  --border-hairline: rgba(184, 194, 206, 0.22);
+  --border-strong: rgba(184, 194, 206, 0.38);
+  --border-gold: rgba(217, 173, 85, 0.38);
+  --border-specular: rgba(217, 173, 85, 0.68);
+  --border-crimson: rgba(165, 45, 66, 0.62);
+  --border-cyan: rgba(40, 215, 255, 0.48);
 
-  /* C. Item Rarity Solid Tones */
-  --rarity-common: #64748B;
-  --rarity-uncommon: #10B981;
-  --rarity-rare: #0284C7;
-  --rarity-epic: #D97706;
-  --rarity-legendary: #D4A13E;
-  --rarity-mythic: #EAB308;
+  /* C. Warm White & Brushed Silver Ink Hierarchy */
+  --ink-ice: #E8E9E6;
+  --ink-silver: #B8C2CE;
+  --ink-muted: #8490A0;
 
-  /* D. Timing Curves */
+  /* D. Tactical Brand & Faction Accents */
+  --accent-sovereign-gold: #D9AD55;
+  --accent-gold-bright: #EAC472;
+  --accent-gold-deep: #967128;
+  --accent-aurora-cyan: #28D7FF;
+  --accent-cyan-deep: #1582A1;
+  --accent-crimson-flare: #A52D42;
+  --accent-crimson-bright: #D6455D;
+  --accent-emerald-pulse: #34D399;
+  --accent-astral-violet: #9278C8;
+  --accent-solar-amber: #F5A623;
+  --accent-coral-epic: #FF6B4A;
+
+  /* E. Item Rarity Tones */
+  --rarity-common: #B8C2CE;
+  --rarity-uncommon: #34D399;
+  --rarity-rare: #28D7FF;
+  --rarity-epic: #FF6B4A;
+  --rarity-legendary: #D9AD55;
+  --rarity-mythic: #9278C8;
+
+  /* F. Spacing, Radii & Motion Springs */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
   --ease-drawer: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring: cubic-bezier(0.22, 1.15, 0.36, 1);
+  --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-snappy: cubic-bezier(0.22, 1.18, 0.36, 1);
 }
 
-.obsidian-glass {
+.obsidian-surface {
   background: var(--bg-glass);
   border: 1px solid var(--border-hairline);
   border-top-color: var(--border-specular);

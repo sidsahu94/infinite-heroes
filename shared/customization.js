@@ -18,12 +18,12 @@ export const BACK_STYLES   = ['default', 'none', 'cape', 'thruster', 'wings'];
 export const EMBLEMS       = ['nexus', 'vanguard', 'vault', 'storm', 'shadow'];
 
 export const RARITY_COLORS = {
-  common: '#94A3B8',
-  uncommon: '#10B981',
-  rare: '#0284C7',
-  epic: '#EA580C',
-  legendary: '#D4A13E',
-  mythic: '#EAB308',
+  common: '#B8C2CE',
+  uncommon: '#34D399',
+  rare: '#28D7FF',
+  epic: '#FF6B4A',
+  legendary: '#D9AD55',
+  mythic: '#9278C8',
 };
 
 /**

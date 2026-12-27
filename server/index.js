@@ -52,10 +52,19 @@ const lobbies = new LobbyService({ accounts });
 /* ------------------------------------------------------------------ */
 
 const buckets = new Map();
+const MAX_BUCKETS = 25000;
 function rateLimit(ip, capacity = 30, refillPerSec = 3) {
+  const key = String(ip || 'unknown').slice(0, 96);
   const now = Date.now();
-  let b = buckets.get(ip);
-  if (!b) { b = { tokens: capacity, last: now }; buckets.set(ip, b); }
+  let b = buckets.get(key);
+  if (!b) {
+    if (buckets.size >= MAX_BUCKETS) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey !== undefined) buckets.delete(oldestKey);
+    }
+    b = { tokens: capacity, last: now };
+    buckets.set(key, b);
+  }
   b.tokens = Math.min(capacity, b.tokens + ((now - b.last) / 1000) * refillPerSec);
   b.last = now;
   if (b.tokens < 1) return false;
@@ -78,6 +87,23 @@ if (process.env.IH_TRUST_PROXY === '1' || process.env.NODE_ENV === 'production')
 }
 app.use(express.json({ limit: '64kb' }));
 
+function stripForbiddenKeys(val, depth = 0) {
+  if (!val || typeof val !== 'object' || depth > 8) return val;
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) stripForbiddenKeys(val[i], depth + 1);
+    return val;
+  }
+  for (const k of Object.keys(val)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') delete val[k];
+    else stripForbiddenKeys(val[k], depth + 1);
+  }
+  return val;
+}
+app.use((req, _res, next) => {
+  if (req.body && typeof req.body === 'object') stripForbiddenKeys(req.body);
+  next();
+});
+
 // Allow the sandbox preview host + localhost in dev; require explicit allowlist in production.
 const IS_PROD = process.env.NODE_ENV === 'production';
 const ALLOWED = process.env.IH_ALLOWED_ORIGINS ? process.env.IH_ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : null;
@@ -98,6 +124,14 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (IS_PROD || req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+  );
 
   const origin = req.headers.origin;
   if (origin && isOriginAllowed(origin)) {
@@ -113,8 +147,43 @@ app.use((req, res, next) => {
   next();
 });
 
+let cachedHealthDbOk = true;
+let lastHealthPingMs = 0;
+function readHealthPayload(includeInternal = false) {
+  const now = Date.now();
+  if (now - lastHealthPingMs >= 1000) {
+    lastHealthPingMs = now;
+    try { cachedHealthDbOk = db.prepare('SELECT 1 AS ok').get()?.ok === 1; } catch { cachedHealthDbOk = false; }
+  }
+  const base = {
+    ok: cachedHealthDbOk,
+    dbOk: cachedHealthDbOk,
+    version: GAME.version,
+    protocol: PROTOCOL.version,
+    paymentMode: commerce.paymentMode,
+    uptimeSec: Math.round(process.uptime()),
+    lobbies: lobbies.lobbies.size,
+    queue: lobbies.queue.length,
+    activeRooms: [...lobbies.lobbies.values()].filter((l) => l.state === 'in_mission').length,
+  };
+  if (includeInternal) {
+    base.memoryMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+  }
+  return base;
+}
+
+// Health & liveness endpoints exempt from burst IP rate limiter with 1s cached DB check
+app.get('/healthz', (_req, res) => {
+  const body = readHealthPayload(false);
+  res.status(body.ok ? 200 : 503).json(body);
+});
+app.get('/api/health', (_req, res) => {
+  const body = readHealthPayload(true);
+  res.status(body.ok ? 200 : 503).json(body);
+});
+
 app.use('/api', (req, res, next) => {
-  if (!rateLimit(req.ip, 60, 6)) return res.status(429).json({ error: 'rate_limited', message: 'Too many requests. Slow down.' });
+  if (!rateLimit(req.ip, 120, 12)) return res.status(429).json({ error: 'rate_limited', message: 'Too many requests. Slow down.' });
   next();
 });
 
@@ -140,22 +209,6 @@ const wrap = (fn) => async (req, res) => {
     res.status(500).json({ error: 'internal_error', message: 'Something went wrong.' });
   }
 };
-
-app.get('/api/health', wrap((req, res) => {
-  let dbOk = false;
-  try { dbOk = db.prepare('SELECT 1 AS ok').get()?.ok === 1; } catch {}
-  res.json({
-    ok: dbOk,
-    dbOk,
-    version: GAME.version, protocol: PROTOCOL.version,
-    paymentMode: commerce.paymentMode,
-    cdnBase: process.env.IH_CDN_URL || null,
-    uptimeSec: Math.round(process.uptime()),
-    memoryMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
-    lobbies: lobbies.lobbies.size, queue: lobbies.queue.length,
-    activeRooms: [...lobbies.lobbies.values()].filter((l) => l.state === 'in_mission').length,
-  });
-}));
 
 app.get('/api/content', wrap((req, res) => {
   res.json({ heroes: HERO_LIST, missions: MISSIONS, game: GAME, protocol: PROTOCOL.version });
@@ -199,6 +252,9 @@ app.post('/api/auth/guest', wrap(async (req, res) => {
 }));
 
 app.post('/api/auth/upgrade-guest', auth, wrap(async (req, res) => {
+  if (!rateLimit(`upgrade:${req.user.userId}`, 10, 0.5)) {
+    return res.status(429).json({ error: 'rate_limited', message: 'Too many upgrade attempts.' });
+  }
   const { username, password, email } = req.body || {};
   const profile = await accounts.upgradeGuestAccountAsync(req.user.userId, { username, password, email });
   res.json({ profile });
@@ -371,6 +427,9 @@ app.get('/api/lobbies/public', wrap((req, res) => {
 /* ── ACCOUNT LIFECYCLE & PRIVACY ──────────────────────────────────── */
 
 app.post('/api/account/password', auth, wrap(async (req, res) => {
+  if (!rateLimit(`pw:${req.user.userId}`, 8, 0.2)) {
+    return res.status(429).json({ error: 'rate_limited', message: 'Too many passphrase attempts.' });
+  }
   const { currentPassword, newPassword } = req.body || {};
   const result = await accounts.changePasswordAsync(req.user.userId, currentPassword, newPassword);
   res.json(result);
@@ -386,6 +445,9 @@ app.get('/api/account/export', auth, wrap((req, res) => {
 }));
 
 app.delete('/api/account', auth, wrap(async (req, res) => {
+  if (!rateLimit(`del:${req.user.userId}`, 6, 0.1)) {
+    return res.status(429).json({ error: 'rate_limited', message: 'Too many deletion attempts.' });
+  }
   const { password } = req.body || {};
   const result = await accounts.deleteAccountAsync(req.user.userId, password);
   const conn = connections.get(req.user.userId);
@@ -555,10 +617,16 @@ app.get('/api/creator/maps/:id', auth, wrap((req, res) => {
 }));
 
 app.post('/api/creator/maps', auth, wrap((req, res) => {
+  if (!internals.isFeatureEnabled('creator_studio_enabled', { userId: req.user.userId })) {
+    return res.status(503).json({ error: 'feature_disabled', message: 'Creator Studio is temporarily disabled.' });
+  }
   res.status(201).json(ecosystem.saveCustomMap(req.user.userId, req.body || {}));
 }));
 
 app.post('/api/creator/maps/:id/publish', auth, wrap((req, res) => {
+  if (!internals.isFeatureEnabled('creator_studio_enabled', { userId: req.user.userId })) {
+    return res.status(503).json({ error: 'feature_disabled', message: 'Creator Studio publishing is temporarily disabled.' });
+  }
   res.json(ecosystem.publishCustomMap(req.user.userId, req.params.id, req.body?.publish !== false));
 }));
 
@@ -634,6 +702,9 @@ app.get('/api/commerce/wallets', auth, wrap((req, res) => {
 }));
 
 app.post('/api/commerce/checkout/sandbox', auth, wrap((req, res) => {
+  if (!rateLimit(`checkout:${req.user.userId}`, 15, 0.5)) {
+    return res.status(429).json({ error: 'rate_limited', message: 'Too many checkout attempts.' });
+  }
   const idempotencyKey = req.headers['idempotency-key'] || req.body?.idempotencyKey;
   const out = commerce.checkoutSandbox(req.user.userId, {
     sku: req.body?.sku,
@@ -699,18 +770,28 @@ app.get('/api/assets/manifest', wrap((req, res) => {
 
 // Fast cached gzip static delivery for large JS/CSS/HTML bundles
 const gzipCache = new Map();
+const CLIENT_DIR = path.resolve(ROOT, 'client');
+const SHARED_DIR = path.resolve(ROOT, 'shared');
+const THREE_DIR = path.resolve(ROOT, 'node_modules', 'three', 'build');
 app.use((req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/ws')) return next();
   const cleanPath = req.path === '/' ? '/index.html' : req.path;
   if (!/\.(js|mjs|css|html)$/i.test(cleanPath) || !String(req.headers['accept-encoding'] || '').includes('gzip')) {
     return next();
   }
-  let filePath = null;
-  if (cleanPath.startsWith('/shared/')) filePath = path.join(ROOT, cleanPath);
-  else if (cleanPath.startsWith('/vendor/three/')) filePath = path.join(ROOT, 'node_modules', 'three', 'build', cleanPath.slice('/vendor/three/'.length));
-  else filePath = path.join(ROOT, 'client', cleanPath);
-  const resolved = path.resolve(filePath);
-  if (!resolved.startsWith(ROOT) || !fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) return next();
+  let baseDir = CLIENT_DIR;
+  let relPath = cleanPath;
+  if (cleanPath.startsWith('/shared/')) {
+    baseDir = SHARED_DIR;
+    relPath = cleanPath.slice('/shared/'.length);
+  } else if (cleanPath.startsWith('/vendor/three/')) {
+    baseDir = THREE_DIR;
+    relPath = cleanPath.slice('/vendor/three/'.length);
+  } else {
+    relPath = cleanPath.replace(/^\/+/, '');
+  }
+  const resolved = path.resolve(baseDir, relPath);
+  if (!resolved.startsWith(baseDir + path.sep) || !fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) return next();
   let entry = gzipCache.get(resolved);
   const mtime = fs.statSync(resolved).mtimeMs;
   if (!entry || entry.mtime !== mtime) {
@@ -723,18 +804,21 @@ app.use((req, res, next) => {
   res.setHeader('Content-Type', ctype);
   res.setHeader('Content-Encoding', 'gzip');
   res.setHeader('Vary', 'Accept-Encoding');
-  res.setHeader('Cache-Control', resolved.includes('three') ? 'public, max-age=3600' : 'public, max-age=60');
+  res.setHeader('Cache-Control', baseDir === THREE_DIR ? 'public, max-age=3600' : 'public, max-age=60');
   res.send(entry.gz);
 });
 
 // Static client + shared content (consistent cache policy with gzip middleware)
-app.use('/shared', express.static(path.join(ROOT, 'shared'), { maxAge: '60s' }));
-app.use('/vendor/three', express.static(path.join(ROOT, 'node_modules', 'three', 'build'), { maxAge: '1h' }));
-app.use(express.static(path.join(ROOT, 'client'), { maxAge: '60s' }));
+app.use('/shared', express.static(SHARED_DIR, { maxAge: '60s' }));
+app.use('/vendor/three', express.static(THREE_DIR, { maxAge: '1h' }));
+app.use(express.static(CLIENT_DIR, { maxAge: '60s' }));
 
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api') || req.path.startsWith('/ws')) return next();
-  res.sendFile(path.join(ROOT, 'client', 'index.html'));
+  if (/\.(js|mjs|css|svg|png|jpg|jpeg|webp|json|map|webmanifest|wasm|ico)$/i.test(req.path)) {
+    return res.status(404).type('text/plain').send('Not Found');
+  }
+  res.sendFile(path.join(CLIENT_DIR, 'index.html'));
 });
 
 /* ------------------------------------------------------------------ */
@@ -742,7 +826,28 @@ app.get('*', (req, res, next) => {
 /* ------------------------------------------------------------------ */
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
+function isWsOriginAllowed(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // headless CLI / test clients send no browser Origin
+  if (isOriginAllowed(origin)) return true;
+  try {
+    const o = new URL(origin);
+    return !!req.headers.host && o.host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+const wss = new WebSocketServer({
+  server,
+  path: '/ws',
+  maxPayload: 64 * 1024,
+  verifyClient: (info, done) => {
+    if (!isWsOriginAllowed(info.req)) return done(false, 403, 'Forbidden Origin');
+    done(true);
+  },
+});
+const wsConnectionsByIp = new Map();
+const MAX_WS_PER_IP = 16;
 
 /** rooms currently running, keyed by roomId */
 const rooms = new Map();
@@ -827,6 +932,19 @@ function bindAuthenticatedSocket(ws, token) {
 }
 
 wss.on('connection', (ws, req) => {
+  const remoteIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  const activeCount = wsConnectionsByIp.get(remoteIp) || 0;
+  if (activeCount >= MAX_WS_PER_IP) {
+    send(ws, 'error', { error: 'too_many_connections', message: 'Too many concurrent connections.' });
+    ws.close(4008, 'too_many_connections');
+    return;
+  }
+  wsConnectionsByIp.set(remoteIp, activeCount + 1);
+  ws.once('close', () => {
+    const cur = wsConnectionsByIp.get(remoteIp) || 1;
+    if (cur <= 1) wsConnectionsByIp.delete(remoteIp);
+    else wsConnectionsByIp.set(remoteIp, cur - 1);
+  });
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
 
@@ -1300,7 +1418,9 @@ process.on('SIGINT', shutdown);
 function shutdown() {
   console.log('\n[server] shutting down…');
   for (const room of rooms.values()) { room.stop(); room.dispose(); }
-  wss.close();
+  try { wss.close(); } catch {}
+  try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch {}
+  try { db.close(); } catch {}
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000);
 }

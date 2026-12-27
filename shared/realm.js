@@ -102,7 +102,7 @@ export const DISCOVERY_NODES = [
     kind: 'ruin',
     x: 28, z: 26, radius: 3.4,
     radiusHint: 14,
-    text: 'Plates of armour the size of doors, stacked like a pyre. Each is stamped with the same sigil — and every sigil is cracked.',
+    text: 'Plates of armour the size of doors, stacked like a pyre. Each is stamped with the same sigil, and every sigil is cracked.',
     reward: { lore: 1, scrap: 2 },
   },
   {
@@ -124,7 +124,7 @@ export const SECRET_CHAMBER = {
   kind: 'secret',
   x: -8, z: -8, radius: 3.0,
   radiusHint: 99,
-  text: 'A sealed chamber behind the shrine. The tenth figure was never lost — it was buried here, facing the door, waiting for someone strong enough to open it.',
+  text: 'A sealed chamber behind the shrine. The tenth figure was never lost: it was buried here, facing the door, waiting for someone strong enough to open it.',
   reward: { lore: 3, relic: 1 },
 };
 
@@ -227,7 +227,7 @@ export const HAZARDS = {
     cycleMs: 7000,
     damage: 22,
     kind: 'collapse',
-    counter: 'Cracks spread outward — clear the outer ring.',
+    counter: 'Cracks spread outward: clear the outer ring.',
     colour: 0xffc857,
   },
   frost_bloom: {
@@ -313,7 +313,7 @@ export const WARDEN = {
       index: 1, name: 'Cracked Vigil', at: 1.0,
       moveSpeed: 4.2, attackRate: 1.0,
       attacks: ['slam', 'shard_volley'],
-      note: 'Armour is intact. Direct damage is wasteful — look for the seams.',
+      note: 'Armour is intact. Direct damage is wasteful: look for the seams.',
     },
     {
       index: 2, name: 'Sundered', at: 0.62,

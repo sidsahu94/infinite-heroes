@@ -13,47 +13,88 @@ import * as THREE from '../vendor/three/three.module.js';
 import { COSMETIC_CATALOG, MATERIAL_FINISHES } from '../../shared/customization.js';
 
 const MAT_CACHE = new Map();
-let SUIT_TEX = null;
+let SUIT_MAPS = null;
 
-function getSuitTexture() {
-  if (SUIT_TEX || typeof document === 'undefined') return SUIT_TEX;
+function getSuitMaps() {
+  if (SUIT_MAPS || typeof document === 'undefined') return SUIT_MAPS;
+  const S = 256;
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
+  c.width = S; c.height = S;
   const ctx = c.getContext('2d');
-  if (ctx) {
+  const rc = document.createElement('canvas');
+  rc.width = S; rc.height = S;
+  const rctx = rc.getContext('2d');
+  if (ctx && rctx) {
     ctx.fillStyle = '#dcdcdc';
-    ctx.fillRect(0, 0, 256, 256);
-    // Micro carbon-hex weave & armored plate seams
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-    ctx.lineWidth = 2;
-    for (let y = 0; y < 256; y += 24) {
-      for (let x = 0; x < 256; x += 24) {
+    ctx.fillRect(0, 0, S, S);
+    rctx.fillStyle = '#787878'; // ~0.47 base roughness
+    rctx.fillRect(0, 0, S, S);
+
+    // Carbon-hex weave & armored plate grooves + specular bevel ridges
+    for (let y = 0; y < S; y += 24) {
+      for (let x = 0; x < S; x += 24) {
         const ox = (y / 24) % 2 === 0 ? 0 : 12;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)';
+        ctx.lineWidth = 2;
         ctx.strokeRect(x + ox, y, 20, 20);
+        rctx.fillStyle = '#9a9a9a'; // slightly matte grooves
+        rctx.fillRect(x + ox + 1, y + 1, 18, 2);
       }
     }
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
     ctx.lineWidth = 1.5;
-    for (let i = 0; i <= 256; i += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, i); ctx.lineTo(256, i);
-      ctx.moveTo(i, 0); ctx.lineTo(i, 256);
-      ctx.stroke();
+    rctx.strokeStyle = '#383838'; // glossy chamfered armor seams
+    rctx.lineWidth = 2;
+    for (let i = 0; i <= S; i += 64) {
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(S, i); ctx.moveTo(i, 0); ctx.lineTo(i, S); ctx.stroke();
+      rctx.beginPath(); rctx.moveTo(0, i); rctx.lineTo(S, i); rctx.moveTo(i, 0); rctx.lineTo(i, S); rctx.stroke();
     }
+
+    // Build tangent-space normalMap from luminance heightmap via Sobel
+    const src = ctx.getImageData(0, 0, S, S).data;
+    const normBuf = new Uint8Array(S * S * 4);
+    const lum = (x, y) => src[(((y + S) % S) * S + ((x + S) % S)) * 4] / 255;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const dx = (lum(x + 1, y) - lum(x - 1, y)) * 2.2;
+        const dy = (lum(x, y + 1) - lum(x, y - 1)) * 2.2;
+        const invLen = 1 / Math.hypot(dx, dy, 1);
+        const idx = (y * S + x) * 4;
+        normBuf[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
+        normBuf[idx + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
+        normBuf[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
+        normBuf[idx + 3] = 255;
+      }
+    }
+    const normalMap = new THREE.DataTexture(normBuf, S, S, THREE.RGBAFormat);
+    normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+    normalMap.repeat.set(2, 2);
+    normalMap.needsUpdate = true;
+
+    const map = new THREE.CanvasTexture(c);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(2, 2);
+
+    const roughnessMap = new THREE.CanvasTexture(rc);
+    roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+    roughnessMap.repeat.set(2, 2);
+
+    SUIT_MAPS = { map, normalMap, roughnessMap };
+    return SUIT_MAPS;
   }
-  SUIT_TEX = new THREE.CanvasTexture(c);
-  SUIT_TEX.wrapS = THREE.RepeatWrapping;
-  SUIT_TEX.wrapT = THREE.RepeatWrapping;
-  SUIT_TEX.repeat.set(2, 2);
-  return SUIT_TEX;
+  return null;
 }
 
 function mat(color, opts = {}) {
   const key = `${color}_${JSON.stringify(opts)}`;
   if (MAT_CACHE.has(key)) return MAT_CACHE.get(key);
+  const maps = opts.textured ? getSuitMaps() : null;
   const m = new THREE.MeshStandardMaterial({
     color,
-    map: opts.textured ? getSuitTexture() : null,
+    map: maps ? maps.map : null,
+    normalMap: maps ? maps.normalMap : null,
+    normalScale: maps ? new THREE.Vector2(0.48, 0.48) : undefined,
+    roughnessMap: maps ? maps.roughnessMap : null,
     roughness: opts.roughness ?? 0.42,
     metalness: opts.metalness ?? 0.55,
     emissive: opts.emissive ?? 0x000000,

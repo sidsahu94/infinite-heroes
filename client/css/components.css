@@ -107,7 +107,7 @@ input:focus-visible,
   border: 1px solid var(--border-hairline);
   border-top-color: rgba(233, 237, 243, 0.3);
   border-radius: var(--radius-sm);
-  transition: border-color 0.16s var(--ease-tactile), background 0.16s var(--ease-tactile), color 0.16s;
+  transition: border-color 0.16s var(--ease-tactile), background 0.16s var(--ease-tactile), color 0.16s, transform 0.12s var(--ease-tactile);
   overflow: hidden;
   white-space: nowrap;
 }
@@ -118,6 +118,15 @@ input:focus-visible,
 }
 .btn:active {
   background: var(--bg-obsidian);
+  transform: scale(0.97);
+}
+
+.inset-band {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border-hairline);
+  border-left: 2px solid var(--border-gold);
+  background: rgba(8, 11, 18, 0.45);
 }
 .btn.primary {
   background: var(--gold);

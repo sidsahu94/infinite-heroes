@@ -26,6 +26,26 @@ export class FX {
       cyl: new THREE.CylinderGeometry(1, 1, 1, 14, 1, true),
       bolt: new THREE.BoxGeometry(1, 1, 1),
     };
+    this.flashLights = [];
+  }
+
+  /** Transient dynamic light flash for explosions, muzzle strikes & ultimates (capped <= 2). */
+  flashLight(x, y, z, color = 0x28D7FF, intensity = 5.5, distance = 15, ttl = 0.24) {
+    if (this.flashLights.length >= 2) {
+      const old = this.flashLights.shift();
+      this.scene.remove(old);
+    }
+    const pl = new THREE.PointLight(color, intensity, distance, 2);
+    pl.position.set(x, y, z);
+    pl.userData.baseIntensity = intensity;
+    this.flashLights.push(pl);
+    return this.add(pl, ttl, (mesh, _dt, life, lifeTtl) => {
+      mesh.intensity = (mesh.userData.baseIntensity || 5) * Math.max(0, 1 - life / lifeTtl);
+      if (life >= lifeTtl) {
+        const idx = this.flashLights.indexOf(mesh);
+        if (idx >= 0) this.flashLights.splice(idx, 1);
+      }
+    });
   }
 
   add(mesh, ttl, update) {

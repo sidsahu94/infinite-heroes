@@ -43,6 +43,12 @@ class App {
     this.checkServer();
     this.game.setGraphics(this.settings.graphics);
     this.game.showFps = this.settings.showFps;
+    this.audio.setVolume(this.settings.volume);
+    this.audio.setChannelVolumes({
+      music: this.settings.musicVol ?? 0.32,
+      sfx: this.settings.sfxVol ?? 0.85,
+      ambience: this.settings.ambVol ?? 0.25,
+    });
     this.applyHudCustom();
     this.rendererLoop();
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -58,9 +64,15 @@ class App {
     try {
       const saved = JSON.parse(localStorage.getItem('ih_settings') || 'null') || {};
       const gfx = alias[saved.graphics] || saved.graphics || autoPreset;
-      return { graphics: gfx, sensitivity: 1.2, volume: 0.7, showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95, ...saved, graphics: gfx };
+      return {
+        graphics: gfx, sensitivity: 1.2, volume: 0.7, musicVol: 0.32, sfxVol: 0.85, ambVol: 0.25,
+        showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95, ...saved, graphics: gfx,
+      };
     } catch {
-      return { graphics: autoPreset, sensitivity: 1.2, volume: 0.7, showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95 };
+      return {
+        graphics: autoPreset, sensitivity: 1.2, volume: 0.7, musicVol: 0.32, sfxVol: 0.85, ambVol: 0.25,
+        showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95,
+      };
     }
   }
 
@@ -106,6 +118,7 @@ class App {
       me.attackElapsed = 0;
       me.attackArm = Math.random() < 0.5 ? 'left' : 'right';
       me.root.rotation.y = this.input.getYaw();
+      if (!this.reduceMotion) this.game.camRecoilPitch = 0.045;
     }
     this.audio.hitLight();
   }
@@ -119,6 +132,7 @@ class App {
       me.animState = 'attack_heavy';
       me.attackElapsed = 0;
       me.root.rotation.y = this.input.getYaw();
+      if (!this.reduceMotion) this.game.camRecoilPitch = 0.11;
     }
     this.audio.hitHeavy();
   }
@@ -447,6 +461,25 @@ class App {
     };
     window.addEventListener('resize', syncOrientationHint);
     window.addEventListener('orientationchange', syncOrientationHint);
+
+    // Mistake 09 Fix: Hide mobile fixed bottom dock & scroll focused fields clear when typing
+    const isTextControl = (el) => el && el.matches?.('input:not([type="range"]):not([type="color"]):not([type="file"]), textarea, select');
+    document.addEventListener('focusin', (e) => {
+      if (!isTextControl(e.target)) return;
+      if (window.innerWidth < 960 || ('ontouchstart' in window)) {
+        document.body.classList.add('kb-open');
+        setTimeout(() => e.target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 120);
+      }
+    });
+    document.addEventListener('focusout', () => {
+      setTimeout(() => {
+        if (!isTextControl(document.activeElement)) document.body.classList.remove('kb-open');
+      }, 80);
+    });
+    window.visualViewport?.addEventListener('resize', () => {
+      const keyboardUp = window.visualViewport.height < window.innerHeight * 0.78;
+      if (!keyboardUp && !isTextControl(document.activeElement)) document.body.classList.remove('kb-open');
+    });
     document.querySelectorAll('[data-goto]').forEach((el) => {
       el.addEventListener('click', () => { this.audio.uiClick(); this.ui.showView(el.dataset.goto); });
     });
@@ -551,6 +584,14 @@ class App {
     if (this.game) this.game.reduceMotion = this.reduceMotion;
 
     // Settings (sync active graphics preset + sliders on boot)
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = String(v); };
+    setVal('sens-slider', this.settings.sensitivity);
+    setVal('vol-slider', this.settings.volume);
+    setVal('music-slider', this.settings.musicVol);
+    setVal('sfx-slider', this.settings.sfxVol);
+    setVal('amb-slider', this.settings.ambVol);
+    setVal('hud-scale-slider', this.settings.hudScale);
+    setVal('hud-opacity-slider', this.settings.hudOpacity);
     document.querySelectorAll('#gfx-preset button').forEach((b) => {
       b.classList.toggle('active', b.dataset.g === this.settings.graphics);
       b.addEventListener('click', () => {
@@ -571,6 +612,21 @@ class App {
       this.audio.setVolume(this.settings.volume);
       this.saveSettings();
     });
+    document.getElementById('music-slider')?.addEventListener('input', (e) => {
+      this.settings.musicVol = +e.target.value;
+      this.audio.setChannelVolumes({ music: this.settings.musicVol });
+      this.saveSettings();
+    });
+    document.getElementById('sfx-slider')?.addEventListener('input', (e) => {
+      this.settings.sfxVol = +e.target.value;
+      this.audio.setChannelVolumes({ sfx: this.settings.sfxVol });
+      this.saveSettings();
+    });
+    document.getElementById('amb-slider')?.addEventListener('input', (e) => {
+      this.settings.ambVol = +e.target.value;
+      this.audio.setChannelVolumes({ ambience: this.settings.ambVol });
+      this.saveSettings();
+    });
     document.querySelectorAll('#fps-toggle button').forEach((b) => {
       b.addEventListener('click', () => {
         document.querySelectorAll('#fps-toggle button').forEach((x) => x.classList.remove('active'));
@@ -586,6 +642,12 @@ class App {
         document.querySelectorAll('#weather-toggle button').forEach((x) => x.classList.remove('active'));
         b.classList.add('active');
         this.settings.weather = b.dataset.w === '1';
+        this.game.weatherOn = this.settings.weather;
+        if (this.game.world) {
+          const biome = this.game.world.biomeId || 'neo_metropolis';
+          this.game.world.setWeather(this.settings.weather ? (biome === 'arctic_citadel' ? 'snow' : 'rain') : null);
+          if (this.inMission) this.audio?.setAmbience?.(this.settings.weather ? (biome === 'arctic_citadel' ? 'wind' : 'rain') : null);
+        }
         this.saveSettings();
       });
     });

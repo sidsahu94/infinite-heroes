@@ -18,7 +18,12 @@ export class AudioEngine {
     this.master = null;
     this.musicGain = null;
     this.sfxGain = null;
+    this.ambienceGain = null;
+    this.ambienceSrc = null;
     this.volume = 0.7;
+    this.sfxLevel = 0.85;
+    this.musicLevel = 0.32;
+    this.ambienceLevel = 0.25;
     this.enabled = false;
     this.musicNodes = [];
     this.combatIntensity = 0;
@@ -32,8 +37,9 @@ export class AudioEngine {
     this.master = this.ctx.createGain();
     this.master.gain.value = this.volume;
     this.master.connect(this.ctx.destination);
-    this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = 0.85; this.sfxGain.connect(this.master);
-    this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.32; this.musicGain.connect(this.master);
+    this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = this.sfxLevel; this.sfxGain.connect(this.master);
+    this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = this.musicLevel; this.musicGain.connect(this.master);
+    this.ambienceGain = this.ctx.createGain(); this.ambienceGain.gain.value = this.ambienceLevel; this.ambienceGain.connect(this.master);
     this.enabled = true;
     this.startMusic();
   }
@@ -43,11 +49,35 @@ export class AudioEngine {
     if (this.master) this.master.gain.value = v;
   }
 
+  setChannelVolumes({ music, sfx, ambience } = {}) {
+    if (typeof music === 'number') {
+      this.musicLevel = music;
+      if (this.musicGain) this.musicGain.gain.value = music;
+    }
+    if (typeof sfx === 'number') {
+      this.sfxLevel = sfx;
+      if (this.sfxGain) this.sfxGain.gain.value = sfx;
+    }
+    if (typeof ambience === 'number') {
+      this.ambienceLevel = ambience;
+      if (this.ambienceGain) this.ambienceGain.gain.value = ambience;
+    }
+  }
+
   resume() { if (this.ctx?.state === 'suspended') this.ctx.resume(); }
 
   /* ------------------------------ primitives ------------------------------ */
 
-  tone({ freq = 440, dur = 0.15, type = 'sine', gain = 0.3, sweepTo = null, attack = 0.005, dest = null, detune = 0 }) {
+  routeDest(dest, pan = 0) {
+    const out = dest || this.sfxGain;
+    if (!pan || !this.ctx?.createStereoPanner) return out;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = Math.max(-0.95, Math.min(0.95, pan));
+    p.connect(out);
+    return p;
+  }
+
+  tone({ freq = 440, dur = 0.15, type = 'sine', gain = 0.3, sweepTo = null, attack = 0.005, dest = null, detune = 0, pan = 0 }) {
     if (!this.enabled) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -59,11 +89,11 @@ export class AudioEngine {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g); g.connect(dest || this.sfxGain);
+    osc.connect(g); g.connect(this.routeDest(dest, pan));
     osc.start(t); osc.stop(t + dur + 0.02);
   }
 
-  noise({ dur = 0.15, gain = 0.3, filter = 'lowpass', freq = 1200, sweepTo = null, q = 1 }) {
+  noise({ dur = 0.15, gain = 0.3, filter = 'lowpass', freq = 1200, sweepTo = null, q = 1, pan = 0 }) {
     if (!this.enabled) return;
     const t = this.ctx.currentTime;
     const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
@@ -76,8 +106,54 @@ export class AudioEngine {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(gain, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f); f.connect(g); g.connect(this.sfxGain);
+    src.connect(f); f.connect(g); g.connect(this.routeDest(this.sfxGain, pan));
     src.start(t); src.stop(t + dur + 0.02);
+  }
+
+  /** Surface-dependent footsteps triggered strictly on real locomotion strides. */
+  footstep(surface = 'asphalt', sprinting = false) {
+    if (!this.enabled) return;
+    const gain = sprinting ? 0.11 : 0.065;
+    const jitter = 0.92 + Math.random() * 0.16;
+    if (surface === 'metal') {
+      this.tone({ freq: 520 * jitter, dur: 0.065, type: 'triangle', gain: gain * 0.85, sweepTo: 240 });
+      this.noise({ dur: 0.045, gain, filter: 'bandpass', freq: 2600 * jitter, q: 2.2 });
+    } else if (surface === 'ice') {
+      this.noise({ dur: 0.075, gain, filter: 'highpass', freq: 3400 * jitter, sweepTo: 1800 });
+    } else if (surface === 'water') {
+      this.noise({ dur: 0.11, gain: gain * 1.2, filter: 'bandpass', freq: 1400 * jitter, sweepTo: 620, q: 1.4 });
+    } else if (surface === 'stone') {
+      this.tone({ freq: 145 * jitter, dur: 0.05, type: 'sine', gain: gain * 0.9, sweepTo: 70 });
+      this.noise({ dur: 0.045, gain, filter: 'lowpass', freq: 1100 * jitter });
+    } else {
+      // Rain-slicked asphalt default
+      this.tone({ freq: 120 * jitter, dur: 0.055, type: 'sine', gain: gain * 0.75, sweepTo: 65 });
+      this.noise({ dur: 0.055, gain: gain * 0.9, filter: 'bandpass', freq: 1500 * jitter, q: 1.1 });
+    }
+  }
+
+  setAmbience(kind = null) {
+    if (this.ambienceSrc) {
+      try { this.ambienceSrc.stop(); } catch {}
+      this.ambienceSrc = null;
+    }
+    if (!this.enabled || !this.ambienceGain || !kind) return;
+    const len = this.ctx.sampleRate * 2;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = kind === 'rain' ? 'bandpass' : 'lowpass';
+    filt.frequency.value = kind === 'rain' ? 1850 : 420;
+    filt.Q.value = kind === 'rain' ? 0.65 : 0.9;
+    const g = this.ctx.createGain();
+    g.gain.value = kind === 'rain' ? 0.09 : 0.07;
+    src.connect(filt); filt.connect(g); g.connect(this.ambienceGain);
+    src.start();
+    this.ambienceSrc = src;
   }
 
   /* ------------------------------ SFX library ------------------------------ */

@@ -66,6 +66,10 @@ export class GameClient {
     this.clock = new THREE.Clock();
     this.tmpVec = new THREE.Vector3();
     this.hudState = null;
+    this.camRecoilY = 0;
+    this.camRecoilPitch = 0;
+    this.stepAccum = 0;
+    this.wasMyAirborne = false;
 
     window.addEventListener('resize', () => this.onResize());
   }
@@ -168,11 +172,14 @@ export class GameClient {
     this.buildTrainingDummies();
     this.lastFrame = performance.now();
     this.running = true;
+    const biome = this.world?.biomeId || 'neo_metropolis';
+    this.audio?.setAmbience?.(this.weatherOn ? (biome === 'arctic_citadel' ? 'wind' : 'rain') : null);
     if (!this._rafId) this._rafId = requestAnimationFrame(() => this.loop());
   }
 
   stopMission() {
     this.running = false;
+    this.audio?.setAmbience?.(null);
     if (this._rafId) {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
@@ -482,6 +489,7 @@ export class GameClient {
       }
       case 'enemy_death': {
         fx.burst(ev.x, (ev.y || 1), ev.z, 0xd97706, 16, 6, 0.14);
+        fx.flashLight(ev.x, (ev.y || 1.2), ev.z, 0xf5a623, 5.5, 14, 0.25);
         this.audio.enemyDeath();
         const e = this.enemies.get(ev.id);
         if (e) { this.scene.remove(e.root); this.enemies.delete(ev.id); }
@@ -593,7 +601,7 @@ export class GameClient {
       }
       case 'arc_barrier': this.audio.shieldUp(); fx.shieldBubble(ev.x, ev.y, ev.z, 4.2, color); break;
       case 'micro_swarm': this.audio.missile(); break;
-      case 'orbital_lance': this.audio.ult(); fx.beam(ev.x, ev.z, ev.yaw, 42, 4.5, 0x7fe8ff, 1.1); fx.screenShake(0.6); break;
+      case 'orbital_lance': this.audio.ult(); fx.beam(ev.x, ev.z, ev.yaw, 42, 4.5, 0x7fe8ff, 1.1); fx.flashLight(ev.x, 3.2, ev.z, 0x28d7ff, 8, 22, 0.55); fx.screenShake(0.6); break;
       case 'shield_throw': this.audio.repulsor(); break;
       case 'brace_wall': this.audio.shieldUp(); fx.shockwave(ev.x, ev.z, 0xffd166, 5, 0.4); break;
       case 'linebreaker_charge': this.audio.charge(); break;
@@ -653,6 +661,29 @@ export class GameClient {
       actor.visualSpeed = Math.hypot(dx, dz) / Math.max(0.001, dt);
       actor.lastX = p.x; actor.lastZ = p.z;
       if (actor.visualSpeed > 12) actor.visualSpeed = 0; // teleport guard
+
+      // Stride footsteps, surface-aware dust & landing camera dip for local player
+      if (String(p.id) === String(this.myId) && p.state === 'alive') {
+        const speed = actor.visualSpeed || 0;
+        const airborne = p.y > (heightAt(p.x, p.z) + 0.22);
+        if (this.wasMyAirborne && !airborne) {
+          const surf = this.world?.biomeId === 'arctic_citadel' ? 'ice' : this.world?.biomeId === 'forbidden_vault' ? 'stone' : 'asphalt';
+          this.audio.footstep(surf, true);
+          this.camRecoilY = -0.22;
+          if (!this.isSoftwareRenderer) this.fx.burst(p.x, p.y + 0.08, p.z, 0x94a3b8, 5, 2.4, 0.055);
+        }
+        this.wasMyAirborne = airborne;
+        if (!airborne && speed > 1.5) {
+          this.stepAccum += speed * dt;
+          if (this.stepAccum >= 2.35) {
+            this.stepAccum = 0;
+            const sprinting = speed > (actor.heroStats?.moveSpeed || 6.8) * 1.15;
+            const surf = this.world?.biomeId === 'arctic_citadel' ? 'ice' : this.world?.biomeId === 'forbidden_vault' ? 'stone' : this.world?.biomeId === 'harbor_docks' ? 'water' : 'asphalt';
+            this.audio.footstep(surf, sprinting);
+            if (sprinting && !this.isSoftwareRenderer) this.fx.burst(p.x, p.y + 0.06, p.z, 0x64748b, 2, 1.4, 0.04);
+          }
+        }
+      }
 
       // position/yaw with light smoothing on top of interp
       actor.x = p.x; actor.y = p.y; actor.z = p.z;
@@ -1057,7 +1088,10 @@ export class GameClient {
     const desiredPos = focus.clone().add(offset);
     desiredPos.y = Math.max(desiredPos.y, heightAt(desiredPos.x, desiredPos.z) + 1.15);
 
-    // Spring smoothing + dynamic FoV punch for sprint & ADS precision
+    // Spring smoothing + landing dip + recoil kick + dynamic FoV punch for sprint & ADS precision
+    this.camRecoilY *= Math.exp(-10 * dt);
+    this.camRecoilPitch *= Math.exp(-12 * dt);
+    desiredPos.y += this.camRecoilY;
     const k = 1 - Math.exp(-15 * dt);
     this.camera.position.lerp(desiredPos, k);
 
@@ -1080,7 +1114,7 @@ export class GameClient {
       this.camera.position.y += shake.y;
     }
 
-    this.camera.lookAt(focus.x, focus.y + 0.32, focus.z);
+    this.camera.lookAt(focus.x, focus.y + 0.32 + this.camRecoilPitch, focus.z);
   }
 
   pointInSolid(x, z) {

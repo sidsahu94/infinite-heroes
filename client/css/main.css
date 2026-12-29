@@ -34,6 +34,16 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: var(--bg-0); }
 #hud, #game-canvas { overscroll-behavior: none; touch-action: none; }
+#hud.active::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1;
+  background: radial-gradient(circle at 50% 48%, transparent 56%, rgba(4, 6, 11, 0.56) 100%);
+}
+body.kb-open .hub-nav, body.kb-open .mobile-more-pill, body.kb-open .mobile-more-drawer {
+  transform: translateY(120%) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.nav-item:active, .biome-pill:active, .hero-card:active { transform: scale(0.97); }
 body {
   font-family: var(--font-body);
   color: var(--text);

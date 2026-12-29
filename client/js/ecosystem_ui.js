@@ -231,7 +231,7 @@ export class EcosystemUI {
             <label>Accent <input type="color" id="cust-c3" value="${numToHex(cfg.accentColor)}" /></label>
             <label>Glow <input type="color" id="cust-c4" value="${numToHex(cfg.glowColor)}" /></label>
           </div>
-          <div class="mt-16 panel-pad" style="border:1px solid var(--edge);border-radius:3px;background:rgba(95,201,255,0.03)">
+          <div class="inset-band">
             <div class="label">Local Suit Palette Sampler (Privacy-Safe)</div>
             <p style="font-size:11px;color:var(--text-dim);margin:6px 0 10px">Sample suit armor colors locally from an image file on your device. No photo is ever uploaded or stored.</p>
             <input type="file" id="palette-file" accept="image/*" style="font-size:11px;color:var(--text-dim)" />

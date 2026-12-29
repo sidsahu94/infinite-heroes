@@ -855,7 +855,7 @@ export class UI {
       <div class="stat-row"><span class="k">Sprint Speed</span><span class="v">${b.sprintSpeed}</span></div>
       <div class="stat-row"><span class="k">Light / Heavy Damage</span><span class="v">${b.lightDamage} / ${b.heavyDamage}</span></div>
       <div class="stat-row"><span class="k">Armor</span><span class="v">${Math.round(b.armor * 100)}%</span></div>
-      <div class="mt-16 panel-pad" style="border:1px solid ${accentHex}55;border-radius:2px;background:#10151E">
+      <div class="inset-band" style="border-left-color:${accentHex}">
         <div class="label" style="color:var(--gold)">Passive · ${hero.passive.name}</div>
         <div style="font-size:12px;color:var(--text);margin-top:4px;line-height:1.5">${hero.passive.desc}</div>
       </div>

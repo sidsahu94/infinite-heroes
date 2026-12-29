@@ -39,7 +39,7 @@ class App {
 
     this.bindNetEvents();
     this.bindUI();
-    this.ui.startSplash3D();
+    requestAnimationFrame(() => this.ui.startSplash3D());
     this.checkServer();
     this.game.setGraphics(this.settings.graphics);
     this.game.showFps = this.settings.showFps;
@@ -53,11 +53,14 @@ class App {
   /* ------------------------------ settings ------------------------------ */
 
   loadSettings() {
+    const autoPreset = GameClient.detectGraphicsProfile(false);
+    const alias = { low: 'mobile_perf', medium: 'mobile_balanced', high: 'desktop_high', ultra: 'desktop_ultra' };
     try {
       const saved = JSON.parse(localStorage.getItem('ih_settings') || 'null') || {};
-      return { graphics: 'high', sensitivity: 1.2, volume: 0.7, showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95, ...saved };
+      const gfx = alias[saved.graphics] || saved.graphics || autoPreset;
+      return { graphics: gfx, sensitivity: 1.2, volume: 0.7, showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95, ...saved, graphics: gfx };
     } catch {
-      return { graphics: 'high', sensitivity: 1.2, volume: 0.7, showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95 };
+      return { graphics: autoPreset, sensitivity: 1.2, volume: 0.7, showFps: false, weather: true, hudScale: 1, hudOpacity: 0.95 };
     }
   }
 
@@ -409,10 +412,41 @@ class App {
       this.audio.uiClick();
     });
 
-    // Nav
+    // Nav & Mobile Operations Drawer
     document.querySelectorAll('.nav-item').forEach((item) => {
       item.addEventListener('click', () => { this.audio.uiClick(); this.ui.showView(item.dataset.view); });
     });
+    document.getElementById('mobile-more-pill')?.addEventListener('click', () => {
+      this.audio.uiClick();
+      document.getElementById('mobile-more-drawer')?.classList.toggle('open');
+    });
+    document.getElementById('mobile-more-close')?.addEventListener('click', () => {
+      document.getElementById('mobile-more-drawer')?.classList.remove('open');
+    });
+    document.querySelectorAll('.more-drawer-item[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.audio.uiClick();
+        this.ui.showView(btn.dataset.view);
+      });
+    });
+    document.getElementById('rotate-banner-dismiss')?.addEventListener('click', () => {
+      document.getElementById('hud-rotate-banner')?.setAttribute('data-dismissed', '1');
+      document.getElementById('hud-rotate-banner')?.classList.remove('visible');
+    });
+    const syncOrientationHint = () => {
+      const banner = document.getElementById('hud-rotate-banner');
+      if (!banner) return;
+      const inHud = document.getElementById('hud')?.classList.contains('active');
+      const isCoarse = window.matchMedia?.('(pointer: coarse)')?.matches || ('ontouchstart' in window);
+      const isPortrait = window.innerHeight > window.innerWidth;
+      if (inHud && isCoarse && isPortrait && banner.getAttribute('data-dismissed') !== '1') {
+        banner.classList.add('visible');
+      } else {
+        banner.classList.remove('visible');
+      }
+    };
+    window.addEventListener('resize', syncOrientationHint);
+    window.addEventListener('orientationchange', syncOrientationHint);
     document.querySelectorAll('[data-goto]').forEach((el) => {
       el.addEventListener('click', () => { this.audio.uiClick(); this.ui.showView(el.dataset.goto); });
     });
@@ -516,8 +550,9 @@ class App {
     this.reduceMotion = this.a11y.prefs.reduceMotion;
     if (this.game) this.game.reduceMotion = this.reduceMotion;
 
-    // Settings
+    // Settings (sync active graphics preset + sliders on boot)
     document.querySelectorAll('#gfx-preset button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.g === this.settings.graphics);
       b.addEventListener('click', () => {
         document.querySelectorAll('#gfx-preset button').forEach((x) => x.classList.remove('active'));
         b.classList.add('active');

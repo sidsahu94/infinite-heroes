@@ -149,6 +149,16 @@ export class Animator {
     parts.legL.rotation.x = lerp(parts.legL.rotation.x, legLX);
     parts.legR.rotation.x = lerp(parts.legR.rotation.x, legRX);
 
+    // Flowing cape / mantle sway & sprint wind billow
+    if (parts.capes?.length) {
+      const flutter = Math.sin(t * (2.6 + moveFrac * 5.2)) * (0.045 + moveFrac * 0.14);
+      const lift = 0.08 + moveFrac * 0.42 + (state === 'airborne' ? 0.28 : 0);
+      for (const cape of parts.capes) {
+        cape.rotation.x = lerp(cape.rotation.x, lift + flutter);
+        cape.rotation.z = lerp(cape.rotation.z, Math.cos(t * 2.1) * 0.04);
+      }
+    }
+
     // Glow pulse on emissive parts
     if (actor.glowParts) {
       const pulse = 0.75 + Math.sin(t * 3) * 0.25;

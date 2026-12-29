@@ -566,6 +566,17 @@ export function buildWorld(scene, renderer = null) {
     p.column.position.y = 1.5;
   };
 
+  world.setQuality = (cfg) => {
+    const mult = cfg?.particles ?? 1;
+    if (particles?.material) {
+      particles.visible = mult > 0.1;
+      particles.material.opacity = Math.max(0.18, Math.min(0.85, 0.75 * mult));
+    }
+    if (world.weather) {
+      world.weather.visible = mult > 0.25 && Boolean(world.weatherEnabled !== false);
+    }
+  };
+
   return world;
 }
 

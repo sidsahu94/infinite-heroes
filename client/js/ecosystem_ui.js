@@ -21,7 +21,7 @@ import {
 import {
   CREATOR_PALETTE, CREATOR_BIOMES, CREATOR_ACTIONS, validateCustomMap,
 } from '../../shared/creator.js';
-import { buildHero } from './models.js';
+import { buildHero, buildWeapon3D } from './models.js';
 import { esc } from './components.js';
 
 export class EcosystemUI {
@@ -185,7 +185,7 @@ export class EcosystemUI {
     const equippedId = hp?.equippedCosmetic || '';
 
     host.innerHTML = `
-      <div class="flex between items-center mb-16">
+      <div class="flex between items-center mb-16" style="flex-wrap:wrap;gap:10px">
         <div>
           <div class="label">Appearance & Suit Lab</div>
           <h3 class="h-display" style="font-size:20px;margin-top:2px">${hero.name} Customization</h3>
@@ -327,7 +327,7 @@ export class EcosystemUI {
       host.innerHTML = `
         <div class="armory-grid">
           <div class="panel panel-pad">
-            <div class="flex between items-center mb-16">
+            <div class="flex between items-center mb-16" style="flex-wrap:wrap;gap:10px">
               <div><div class="label">Equipped Loadout</div><h3 class="h-display" style="font-size:22px">${HEROES[heroId]?.name}</h3></div>
               <div class="chip ion">${armory.credits.toLocaleString()} CR · ${armory.tokens} Tokens</div>
             </div>
@@ -351,22 +351,10 @@ export class EcosystemUI {
               <span class="chip good">SYNC 100%</span>
             </div>
             <h3 class="h-display" style="font-size:24px;margin:6px 0 8px">${eqPrimary?.name}</h3>
-            <div class="weapon-blueprint-box" aria-hidden="true">
-              <svg viewBox="0 0 360 72" width="100%" height="62">
-                <g stroke="#303945" stroke-width="0.7" fill="none">
-                  <line x1="0" y1="36" x2="360" y2="36" stroke-dasharray="4 4"/>
-                  <line x1="180" y1="6" x2="180" y2="66" stroke-dasharray="4 4"/>
-                </g>
-                <g stroke="#28D7FF" stroke-width="1.3" fill="#101827">
-                  <rect x="34" y="28" width="46" height="18" rx="1"/>
-                  <polygon points="80,22 214,22 224,30 224,42 198,46 80,46"/>
-                  <rect x="224" y="28" width="96" height="8"/>
-                  <rect x="116" y="13" width="48" height="8" stroke="#D9AD55"/>
-                  <polygon points="146,46 168,46 160,64 140,64" stroke="#D9AD55"/>
-                </g>
-                <text x="12" y="14" fill="#B8C2CE" font-size="8" font-family="monospace">CALIBER // COIL MK-IX</text>
-                <text x="242" y="14" fill="#D9AD55" font-size="8" font-family="monospace">${esc(String(eqPrimary?.range || '120m').toUpperCase())} EFF</text>
-              </svg>
+            <div class="weapon-3d-stage" id="weapon-3d-stage">
+              <canvas id="weapon-3d-canvas" aria-label="Interactive 3D weapon and equipment model"></canvas>
+              <div class="w3d-hud-tl">SPECIMEN // ${esc((eqPrimary?.rarity || 'RARE').toUpperCase())}</div>
+              <div class="w3d-hud-br">DRAG TO INSPECT · ${esc(String(eqPrimary?.range || '120m').toUpperCase())}</div>
             </div>
             <div class="stat-row"><span class="k">Base Damage</span><span class="v">${eqPrimary?.damage} <span class="text-good">(+12% Mastery Ready)</span></span></div>
             <div class="stat-row"><span class="k">Fire Rate</span><span class="v">${eqPrimary?.fireRate}</span></div>
@@ -421,7 +409,7 @@ export class EcosystemUI {
 
         <div class="grid-2 mt-24">
           <div class="panel panel-pad">
-            <div class="flex between items-center mb-16">
+            <div class="flex between items-center mb-16" style="flex-wrap:wrap;gap:10px">
               <div>
                 <div class="label">Digital Catalog (${(catalog.paymentMode || 'sandbox').toUpperCase()} MODE · NO REAL CHARGES)</div>
                 <div class="text-faint" style="font-size:11px">Cosmetic-only SKUs · Zero pay-to-win stats · Idempotent receipt verification</div>
@@ -495,6 +483,7 @@ export class EcosystemUI {
           </div>
         </div>
       `;
+      this.#mountWeapon3D(eqPrimary?.id, RARITY_COLORS[eqPrimary?.rarity] || '#28D7FF');
 
       host.querySelectorAll('[data-sbx-buy]').forEach((btn) => {
         btn.addEventListener('click', async () => {
@@ -816,7 +805,7 @@ export class EcosystemUI {
     body.innerHTML = g ? `
       <div class="grid-2">
         <div class="panel panel-pad">
-          <div class="flex between items-center mb-16">
+          <div class="flex between items-center mb-16" style="flex-wrap:wrap;gap:10px">
             <div><div class="label">[${esc(g.tag)}] Guild War-Room</div><h3 class="h-display" style="font-size:24px">${esc(g.name)}</h3></div>
             <button type="button" class="btn danger sm" id="guild-leave">Leave Guild</button>
           </div>
@@ -898,7 +887,7 @@ export class EcosystemUI {
       <div class="quiz-grid">
         ${data.questions.map((q) => `
           <div class="panel panel-pad">
-            <div class="flex between items-center mb-16">
+            <div class="flex between items-center mb-16" style="flex-wrap:wrap;gap:10px">
               <span class="chip ion">${q.category}</span>
               <span class="chip ${q.answeredToday ? (q.wasCorrect ? 'good' : 'danger') : ''}">${q.answeredToday ? (q.wasCorrect ? 'Solved' : 'Missed') : q.difficulty}</span>
             </div>
@@ -943,7 +932,7 @@ export class EcosystemUI {
           ${social.blocked.map((b) => `<div class="stat-row"><span>${esc(b.username)}</span><button type="button" class="btn ghost sm" data-unblock="${b.userId}">Unblock</button></div>`).join('') || '<div class="text-faint" style="font-size:12px">No blocked players.</div>'}
         </div>
         <div class="panel panel-pad">
-          <div class="flex between items-center mb-16">
+          <div class="flex between items-center mb-16" style="flex-wrap:wrap;gap:10px">
             <div class="label">Notifications</div>
             <button type="button" class="btn ghost sm" id="notif-read-all">Mark Read</button>
           </div>
@@ -1149,7 +1138,7 @@ export class EcosystemUI {
         </div>
 
         <div class="panel panel-pad">
-          <div class="flex between items-center mb-16">
+          <div class="flex between items-center mb-16" style="flex-wrap:wrap;gap:10px">
             <div class="label">Arena Blueprint Grid (Click to Place ${CREATOR_PALETTE[s.selectedTool]?.name})</div>
             <span class="mono" style="font-size:11px;color:var(--ion)">Objects: ${s.objects.length}/64 · Links: ${s.links.length}/24</span>
           </div>
@@ -1416,6 +1405,94 @@ export class EcosystemUI {
         }
       }
     }
+  }
+
+  #mountWeapon3D(itemId, accentColorCss = '#28D7FF') {
+    const stage = document.getElementById('weapon-3d-stage');
+    const canvas = document.getElementById('weapon-3d-canvas');
+    if (!stage || !canvas) return;
+    try {
+      const hex = parseInt(String(accentColorCss || '#28D7FF').replace('#', ''), 16) || 0x28d7ff;
+      // Reuse the shared offscreen WebGLRenderer so Loadout never opens an extra GPU context
+      const renderer = this.ui.getOffscreenRenderer();
+      const w = stage.clientWidth || 380;
+      const h = 152;
+      canvas.width = w;
+      canvas.height = h;
+
+      const scene = new THREE.Scene();
+      const cam = new THREE.PerspectiveCamera(27, w / h, 0.1, 30);
+      cam.position.set(0.08, 0.34, 2.25);
+      cam.lookAt(0.14, 0, 0);
+
+      scene.add(new THREE.HemisphereLight(0xE8E9E6, 0x0B101A, 2.4));
+      const key = new THREE.DirectionalLight(0xD9AD55, 3.1); key.position.set(3, 5, 4); scene.add(key);
+      const rim = new THREE.DirectionalLight(hex, 2.9); rim.position.set(-3, 2, -2); scene.add(rim);
+
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.18, 1.28, 0.04, 36),
+        new THREE.MeshStandardMaterial({ color: 0x0c1320, metalness: 0.9, roughness: 0.2 }),
+      );
+      pad.position.y = -0.62;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.20, 0.016, 8, 48),
+        new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.82 }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = -0.59;
+      scene.add(pad, ring);
+
+      const weapon = buildWeapon3D(itemId, hex);
+      scene.add(weapon);
+
+      let rotY = -0.45;
+      let dragging = false;
+      let lastX = 0;
+      const ctx2d = canvas.getContext('2d');
+      const renderOnce = () => {
+        if (!document.getElementById('view-loadout')?.classList.contains('active')) return;
+        weapon.rotation.y = rotY;
+        renderer.setSize(w, h, false);
+        renderer.render(scene, cam);
+        if (ctx2d) {
+          ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+          ctx2d.drawImage(renderer.domElement, 0, 0, canvas.width, canvas.height);
+        }
+      };
+      renderOnce();
+
+      canvas.style.touchAction = 'none';
+      canvas.onpointerdown = (e) => { dragging = true; lastX = e.clientX; };
+      canvas.onpointermove = (e) => {
+        if (!dragging) return;
+        rotY += (e.clientX - lastX) * 0.018;
+        lastX = e.clientX;
+        renderOnce();
+      };
+      const stopDrag = () => { dragging = false; };
+      canvas.onpointerup = stopDrag;
+      canvas.onpointerleave = stopDrag;
+
+      // Skip continuous spin loop on software renderers so UI interactions remain instant; still updates on drag.
+      if (renderer.isSoftwareThumb) return;
+
+      const token = (this._weaponToken = (this._weaponToken || 0) + 1);
+      let t = 0;
+      let lastDraw = 0;
+      const tick = (now = 0) => {
+        if (this._weaponToken !== token) return;
+        requestAnimationFrame(tick);
+        if (!document.getElementById('view-loadout')?.classList.contains('active')) return;
+        if (now - lastDraw < 45) return;
+        lastDraw = now;
+        t += 0.025;
+        if (!dragging && !this.app.reduceMotion) rotY += 0.01;
+        weapon.position.y = this.app.reduceMotion ? 0 : Math.sin(t * 1.4) * 0.035;
+        ring.rotation.z = t * 0.35;
+        renderOnce();
+      };
+      tick();
+    } catch {}
   }
 }
 

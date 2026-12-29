@@ -111,21 +111,39 @@ export class GameClient {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
+  static detectGraphicsProfile(isSoftware = false) {
+    if (isSoftware) return 'mobile_perf';
+    const isCoarse = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth < 900);
+    const mem = typeof navigator !== 'undefined' ? (navigator.deviceMemory || 4) : 4;
+    const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
+    if (isCoarse) {
+      if (mem <= 3 || cores <= 4) return 'mobile_perf';
+      if (mem >= 6 && cores >= 6) return 'mobile_high';
+      return 'mobile_balanced';
+    }
+    return (mem >= 8 && cores >= 6) ? 'desktop_ultra' : 'desktop_high';
+  }
+
   setGraphics(preset) {
-    this.graphics = preset;
+    const alias = { low: 'mobile_perf', medium: 'mobile_balanced', high: 'desktop_high', ultra: 'desktop_ultra' };
+    const normalized = alias[preset] || preset || 'desktop_high';
+    this.graphics = normalized;
     if (!this.renderer) return;
+    const dpr = window.devicePixelRatio || 1;
     const cfg = {
-      low: { pr: 0.6, shadows: false },
-      medium: { pr: 0.85, shadows: true },
-      high: { pr: Math.min(window.devicePixelRatio, 1.25), shadows: true },
-      ultra: { pr: Math.min(window.devicePixelRatio, 1.75), shadows: true },
-    }[preset] || { pr: 1, shadows: true };
+      mobile_perf: { pr: 0.65, shadows: false, particles: 0.35 },
+      mobile_balanced: { pr: 0.85, shadows: false, particles: 0.65 },
+      mobile_high: { pr: Math.min(dpr, 1.05), shadows: true, particles: 0.85 },
+      desktop_high: { pr: Math.min(dpr, 1.25), shadows: true, particles: 1.0 },
+      desktop_ultra: { pr: Math.min(dpr, 1.75), shadows: true, particles: 1.25 },
+    }[normalized] || { pr: 1, shadows: true, particles: 1.0 };
     const pr = this.isSoftwareRenderer ? Math.min(cfg.pr, 0.7) : cfg.pr;
     const shadows = this.isSoftwareRenderer ? false : cfg.shadows;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = shadows;
     if (this.world?.lights?.[0]) this.world.lights[0].castShadow = shadows;
+    if (this.world?.setQuality) this.world.setQuality(cfg);
   }
 
   /* ------------------------------ mission lifecycle ------------------------------ */

@@ -57,6 +57,103 @@ export class UI {
     }
   }
 
+  buildSkylineBackdrop(scene, { isSoftware = false, moon = true, parapet = false } = {}) {
+    if (!this._cityTex) {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#090e18';
+      g.fillRect(0, 0, 64, 128);
+      for (let y = 6; y < 122; y += 7) {
+        for (let x = 5; x < 59; x += 9) {
+          if ((x * 7 + y * 13) % 5 < 2) {
+            g.fillStyle = (x + y) % 11 === 0 ? '#D9AD55' : ((x + y) % 3 === 0 ? '#28D7FF' : '#94b8d6');
+            g.globalAlpha = 0.42 + ((x * y) % 5) * 0.12;
+            g.fillRect(x, y, 5, 3);
+          }
+        }
+      }
+      g.globalAlpha = 1;
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      this._cityTex = tex;
+    }
+
+    const group = new THREE.Group();
+    const count = isSoftware ? 22 : 42;
+    const bMat = new THREE.MeshStandardMaterial({
+      color: 0x101827,
+      map: this._cityTex,
+      emissive: 0x1a3656,
+      emissiveMap: this._cityTex,
+      emissiveIntensity: 0.78,
+      roughness: 0.42,
+      metalness: 0.65,
+    });
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), bMat, count);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < count; i++) {
+      const frac = i / (count - 1);
+      const ang = -Math.PI * 0.88 + frac * Math.PI * 0.76;
+      const rad = 11.5 + (i % 3) * 2.4;
+      const w = 1.05 + (i % 4) * 0.32;
+      const h = 4.2 + ((i * 7) % 9) * 1.15;
+      dummy.position.set(Math.cos(ang) * rad, h * 0.36 - 2.6, Math.sin(ang) * rad - 2.2);
+      dummy.scale.set(w, h, w * 0.9);
+      dummy.lookAt(0, dummy.position.y, 0);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
+
+    const mist = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 6),
+      new THREE.MeshBasicMaterial({ color: 0x1d4e78, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    mist.position.set(0, 0.2, -10.5);
+    group.add(mist);
+
+    if (moon) {
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(1.15, 24, 18),
+        new THREE.MeshStandardMaterial({ color: 0x1f2d44, emissive: 0x1a3854, emissiveIntensity: 0.45, roughness: 0.82 }),
+      );
+      orb.position.set(-2.4, 3.65, -13.5);
+      const orbRim = new THREE.Mesh(
+        new THREE.RingGeometry(1.18, 1.24, 48),
+        new THREE.MeshBasicMaterial({ color: 0x28D7FF, transparent: true, opacity: 0.42, side: THREE.DoubleSide }),
+      );
+      orbRim.position.copy(orb.position);
+      orbRim.rotation.z = 0.35;
+      group.add(orb, orbRim);
+    }
+
+    if (parapet) {
+      const deck = new THREE.Mesh(
+        new THREE.PlaneGeometry(16, 8),
+        new THREE.MeshStandardMaterial({ color: 0x0b1019, metalness: 0.82, roughness: 0.24 }),
+      );
+      deck.rotation.x = -Math.PI / 2;
+      deck.position.set(0, -0.05, -0.6);
+      group.add(deck);
+      const glass = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.5, 0.72),
+        new THREE.MeshBasicMaterial({ color: 0x28D7FF, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      glass.position.set(0, 0.34, -2.55);
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(11.6, 0.036, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0xb8c2ce, metalness: 0.9, roughness: 0.2, emissive: 0x28D7FF, emissiveIntensity: 0.28 }),
+      );
+      rail.position.set(0, 0.70, -2.55);
+      group.add(glass, rail);
+    }
+
+    scene.add(group);
+    return group;
+  }
+
   startSplash3D() {
     const canvas = document.getElementById('splash-3d-canvas');
     if (!canvas || canvas.dataset.built) return;
@@ -80,8 +177,10 @@ export class UI {
       cam.lookAt(0, 1.08, 0);
 
       scene.add(new THREE.HemisphereLight(0x9cebd8, 0x080b12, isSoftware ? 2.0 : 1.5));
-      const key = new THREE.DirectionalLight(0xE8C374, 2.5); key.position.set(3.5, 5.5, 4); scene.add(key);
-      const rim = new THREE.DirectionalLight(0x28D7FF, 2.3); rim.position.set(-4, 3, -3); scene.add(rim);
+      const key = new THREE.DirectionalLight(0xE8C374, 2.6); key.position.set(3.5, 5.5, 4); scene.add(key);
+      const rim = new THREE.DirectionalLight(0x28D7FF, 2.4); rim.position.set(-4, 3, -3); scene.add(rim);
+
+      this.buildSkylineBackdrop(scene, { isSoftware, moon: true, parapet: true });
 
       const disc = new THREE.Mesh(
         new THREE.CylinderGeometry(1.75, 2.05, 0.08, 48),
@@ -105,12 +204,13 @@ export class UI {
       beam.position.y = 2.1; scene.add(beam);
 
       const { root } = buildHero('vector_warden', HEROES.vector_warden.colors, null);
-      root.position.set(-2.05, 0.04, 0.4);
-      root.rotation.y = 0.48;
+      root.scale.setScalar(1.04);
+      root.position.set(-2.12, 0.04, 0.52);
+      root.rotation.y = 0.54;
       scene.add(root);
 
       const drone = buildPetDrone('aegis_spark', 0x28D7FF);
-      drone.position.set(2.05, 1.65, 0.3);
+      drone.position.set(-0.92, 1.68, 0.45);
       scene.add(drone);
 
       const pCount = isSoftware ? 24 : 70;
@@ -150,6 +250,11 @@ export class UI {
         root.visible = window.innerWidth >= 860;
         root.position.x = -2.05;
         root.rotation.y = 0.45 + (this.app.reduceMotion ? 0 : Math.sin(t * 0.4) * 0.22);
+        if (root.userData.parts?.capes?.length && !this.app.reduceMotion) {
+          for (const cape of root.userData.parts.capes) {
+            cape.rotation.x = 0.14 + Math.sin(t * 2.4) * 0.06;
+          }
+        }
         drone.visible = window.innerWidth >= 860;
         if (drone.visible) {
           drone.position.y = 1.65 + (this.app.reduceMotion ? 0 : Math.sin(t * 2.0) * 0.09);
@@ -187,6 +292,7 @@ export class UI {
       if (isCurrent) n.setAttribute('aria-current', 'page');
       else n.removeAttribute('aria-current');
     });
+    document.getElementById('mobile-more-drawer')?.classList.remove('open');
     this.updateNavIndicator();
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
     const hubMain = document.querySelector('.hub-main');
@@ -413,6 +519,8 @@ export class UI {
     const rim = new THREE.DirectionalLight(0x42C9E8, 2.2); rim.position.set(-4, 3, -3); scene.add(rim);
     const heroSpot = new THREE.PointLight(0xD9AD55, 2.6, 8, 2); heroSpot.position.set(0, 3.1, 1.4); scene.add(heroSpot);
 
+    this.buildSkylineBackdrop(scene, { isSoftware, moon: true, parapet: true });
+
     // Obsidian & Gunmetal Citadel turntable + brushed Champagne Gold rings
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.62, 0.08, 48), new THREE.MeshStandardMaterial({ color: 0x101827, metalness: 0.92, roughness: 0.16 }));
     disc.position.y = 0; scene.add(disc);
@@ -538,9 +646,7 @@ export class UI {
     const animate = (now = 0) => {
       requestAnimationFrame(animate);
       if (!document.getElementById('screen-hub').classList.contains('active')) return;
-      if (!document.getElementById('view-home').classList.contains('active')
-          && !document.getElementById('view-heroes').classList.contains('active')
-          && !document.getElementById('view-loadout').classList.contains('active')) return;
+      if (!document.getElementById('view-home').classList.contains('active')) return;
       if (isSoftware && now - lastDraw < 110) return;
       lastDraw = now;
       t += isSoftware ? 0.06 : 0.016;
@@ -578,6 +684,11 @@ export class UI {
         current.userData.parts.hips.position.y = 0.95 + Math.sin(t * 1.5) * 0.02;
         current.userData.parts.armR.rotation.z = -0.1 + Math.sin(t * 1.2) * 0.04;
         current.userData.parts.head.rotation.y = Math.sin(t * 0.6) * 0.25;
+        if (current.userData.parts.capes?.length && !this.app.reduceMotion) {
+          for (const cape of current.userData.parts.capes) {
+            cape.rotation.x = 0.14 + Math.sin(t * 2.4) * 0.055;
+          }
+        }
       }
       renderer.render(scene, cam);
     };
@@ -669,7 +780,18 @@ export class UI {
     const faction = HERO_FACTION_LIGHTING[hero.id] || { key: hero.colors.glow, rim: hero.colors.accent };
     const key = new THREE.DirectionalLight(faction.key, 2.5); key.position.set(2, 4, 3); scene.add(key);
     const rim = new THREE.DirectionalLight(faction.rim, 2.3); rim.position.set(-3, 2, -2); scene.add(rim);
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.75, 0.85, 0.06, 28),
+      new THREE.MeshStandardMaterial({ color: 0x0b1019, metalness: 0.9, roughness: 0.2 }),
+    );
+    const plinthRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.78, 0.02, 8, 36),
+      new THREE.MeshBasicMaterial({ color: faction.key }),
+    );
+    plinthRing.rotation.x = Math.PI / 2; plinthRing.position.y = 0.04;
+    scene.add(plinth, plinthRing);
     const { root } = buildHero(hero.id, hero.colors, this.appearanceFor(hero.id));
+    root.rotation.y = 0.26;
     scene.add(root);
     renderer.render(scene, cam);
     const ctx = canvas.getContext('2d');
@@ -810,6 +932,7 @@ export class UI {
       return;
     }
     document.getElementById('lobby-code').textContent = lobby.code;
+    this.renderSquadStage(lobby);
     const members = document.getElementById('lobby-members');
     members.innerHTML = '';
     for (const m of lobby.members) {
@@ -839,6 +962,64 @@ export class UI {
     const allHeroes = lobby.members.every((m) => m.heroId);
     document.getElementById('deploy-btn').disabled = !isHost || !allHeroes;
     document.getElementById('deploy-btn').textContent = isHost ? (allHeroes ? 'Deploy Squad' : 'Heroes Not Ready') : 'Waiting for Leader';
+  }
+
+  renderSquadStage(lobby) {
+    const membersEl = document.getElementById('lobby-members');
+    if (!membersEl) return;
+    let stage = document.getElementById('squad-3d-stage');
+    if (!stage) {
+      stage = document.createElement('div');
+      stage.id = 'squad-3d-stage';
+      stage.className = 'squad-3d-stage mb-16';
+      stage.innerHTML = `<canvas id="squad-stage-canvas" aria-label="Squad 3D holographic pedestals"></canvas><div class="squad-stage-cap">SECTOR 9 STAGING BAY · ${lobby?.members?.length || 0} / 4 CONNECTED</div>`;
+      membersEl.parentElement.insertBefore(stage, membersEl);
+    } else {
+      const cap = stage.querySelector('.squad-stage-cap');
+      if (cap) cap.textContent = `SECTOR 9 STAGING BAY · ${lobby?.members?.length || 0} / 4 CONNECTED`;
+    }
+    const cv = document.getElementById('squad-stage-canvas');
+    if (!cv) return;
+    try {
+      const w = stage.clientWidth || 440, h = 160;
+      cv.width = w; cv.height = h;
+      const renderer = this.getOffscreenRenderer();
+      renderer.setSize(w, h, false);
+      const scene = new THREE.Scene();
+      const cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 40);
+      cam.position.set(0, 1.34, 4.85); cam.lookAt(0, 0.88, 0);
+      scene.add(new THREE.HemisphereLight(0xE8E9E6, 0x080B12, 2.2));
+      const key = new THREE.DirectionalLight(0xD9AD55, 2.8); key.position.set(2, 5, 4); scene.add(key);
+      const rim = new THREE.DirectionalLight(0x28D7FF, 2.2); rim.position.set(-3, 2, -3); scene.add(rim);
+      const xs = [-1.55, -0.52, 0.52, 1.55];
+      for (let i = 0; i < 4; i++) {
+        const m = lobby?.members?.[i];
+        const col = m ? (HERO_FACTION_LIGHTING[m.heroId]?.key || 0x28D7FF) : 0x303945;
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.46, 0.54, 0.06, 24),
+          new THREE.MeshStandardMaterial({ color: 0x0d1422, metalness: 0.88, roughness: 0.24 }),
+        );
+        pad.position.set(xs[i], 0, 0);
+        const r = new THREE.Mesh(
+          new THREE.TorusGeometry(0.50, 0.018, 8, 32),
+          new THREE.MeshBasicMaterial({ color: col, transparent: !m, opacity: m ? 0.95 : 0.4 }),
+        );
+        r.rotation.x = Math.PI / 2; r.position.set(xs[i], 0.04, 0);
+        scene.add(pad, r);
+        if (m) {
+          const heroId = m.heroId || 'vector_warden';
+          const hDef = HEROES[heroId] || HEROES.vector_warden;
+          const { root } = buildHero(heroId, hDef.colors, heroId === this.app.selectedHero ? this.appearanceFor(heroId) : null);
+          root.scale.setScalar(0.76);
+          root.position.set(xs[i], 0.03, 0);
+          root.rotation.y = i < 2 ? 0.2 : -0.2;
+          scene.add(root);
+        }
+      }
+      renderer.render(scene, cam);
+      const ctx = cv.getContext('2d');
+      if (ctx) { ctx.clearRect(0, 0, w, h); ctx.drawImage(renderer.domElement, 0, 0, w, h); }
+    } catch {}
   }
 
   /* ------------------------------ skills ------------------------------ */

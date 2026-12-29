@@ -479,8 +479,8 @@
           </div>
           <div class="panel panel-pad">
             <div class="settings-row">
-              <div><div class="s-k">Graphics Preset</div><div class="s-d">Shadows, effects and render resolution scale</div></div>
-              <div class="seg" id="gfx-preset"><button type="button" data-g="low">Low</button><button type="button" data-g="medium">Med</button><button type="button" data-g="high" class="active">High</button><button type="button" data-g="ultra">Ultra</button></div>
+              <div><div class="s-k">Graphics Profile</div><div class="s-d">Adaptive device quality (shadows, effects &amp; render resolution)</div></div>
+              <div class="seg" id="gfx-preset"><button type="button" data-g="mobile_perf">Mob Perf</button><button type="button" data-g="mobile_balanced">Mob Bal</button><button type="button" data-g="mobile_high">Mob High</button><button type="button" data-g="desktop_high" class="active">High</button><button type="button" data-g="desktop_ultra">Ultra</button></div>
             </div>
             <div class="settings-row">
               <div><div class="s-k">Camera Sensitivity</div><div class="s-d">Mouse and touch look speed</div></div>
@@ -594,6 +594,29 @@
       </footer>
       </main>
     </div>
+
+    <button type="button" id="mobile-more-pill" class="mobile-more-pill" aria-label="Open operations and menu drawer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      <span>Menu</span>
+    </button>
+
+    <div id="mobile-more-drawer" class="mobile-more-drawer" role="dialog" aria-label="Operations and game menus">
+      <div class="mmd-head">
+        <span class="label" style="color:var(--gold)">SECTOR 9 OPERATIONS MENU</span>
+        <button type="button" class="btn ghost sm" id="mobile-more-close">Close</button>
+      </div>
+      <div class="mmd-grid">
+        <button type="button" class="more-drawer-item" data-view="lobby">Squad</button>
+        <button type="button" class="more-drawer-item" data-view="rewards">Battle Pass</button>
+        <button type="button" class="more-drawer-item" data-view="social">Social &amp; Guilds</button>
+        <button type="button" class="more-drawer-item" data-view="hq">Hero HQ</button>
+        <button type="button" class="more-drawer-item" data-view="creator">Creator Studio</button>
+        <button type="button" class="more-drawer-item" data-view="skills">Skills</button>
+        <button type="button" class="more-drawer-item" data-view="cosmetics">Cosmetics</button>
+        <button type="button" class="more-drawer-item" data-view="records">Records</button>
+        <button type="button" class="more-drawer-item" data-view="settings">Settings</button>
+      </div>
+    </div>
   </section>
 
   <!-- ══════════════════ LOADING / MATCHMAKING ══════════════════ -->
@@ -626,6 +649,10 @@
 
   <!-- ══════════════════ HUD ══════════════════ -->
   <div id="hud">
+    <div class="hud-rotate-banner" id="hud-rotate-banner" role="status">
+      <span>Rotate device to Landscape for full tactical combat layout</span>
+      <button type="button" class="btn ghost sm" id="rotate-banner-dismiss" aria-label="Dismiss rotate suggestion">Dismiss</button>
+    </div>
     <div class="hud-top-left">
       <div class="hud-objectives" id="hud-objectives">
         <div class="hdr">Objectives</div>

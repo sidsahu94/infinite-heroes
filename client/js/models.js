@@ -339,7 +339,7 @@ export function buildHero(heroId, colors, appearance = null) {
   const legL = new THREE.Group();
   const legR = new THREE.Group();
 
-  const parts = { hips, torso, head, armL, armR, legL, legR, chestFx: [], bladeFx: [] };
+  const parts = { hips, torso, head, armL, armR, legL, legR, chestFx: [], bladeFx: [], capes: [] };
 
   /* ------------------------ per-hero silhouettes ------------------------ */
 
@@ -368,11 +368,57 @@ export function buildHero(heroId, colors, appearance = null) {
     for (const [arm, side] of [[armL, -1], [armR, 1]]) {
       arm.position.set(side * 0.38, 0.50, 0);
       buildArmulatedLimb(arm, side, 0.08, 0.065, suit, dark, accent, goldTrim);
-      const blade = sculptedBlade(0.38, 0.075, glow);
-      blade.rotation.x = Math.PI / 2;
-      blade.position.set(side * 0.02, -0.62, 0.22);
-      arm.add(blade);
-      parts.bladeFx.push(blade);
+      if (side === 1) {
+        // Equipped VX-9 Plasma Carbine in right hand (matches concept artwork silhouette)
+        const carbine = new THREE.Group();
+        carbine.position.set(0.03, -0.64, 0.24);
+        carbine.rotation.x = 0.24;
+        const receiver = bevelPlate(0.075, 0.14, 0.52, 0.012, dark);
+        const barrel = cyl(0.022, 0.026, 0.44, 10, suit);
+        barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.02, 0.32);
+        const plasmaRail = box(0.024, 0.035, 0.38, glow);
+        plasmaRail.position.set(0, 0.06, 0.18);
+        const optic = box(0.034, 0.04, 0.12, goldTrim);
+        optic.position.set(0, 0.09, 0.02);
+        const mag = box(0.042, 0.13, 0.075, accent);
+        mag.position.set(0, -0.09, 0.10); mag.rotation.x = 0.25;
+        carbine.add(receiver, barrel, plasmaRail, optic, mag);
+        arm.add(carbine);
+        parts.bladeFx.push(plasmaRail);
+      } else {
+        const blade = sculptedBlade(0.32, 0.065, glow);
+        blade.rotation.x = Math.PI / 2;
+        blade.position.set(side * 0.02, -0.60, 0.18);
+        arm.add(blade);
+        parts.bladeFx.push(blade);
+      }
+    }
+
+    // Crimson tactical shoulder cape/mantle (pivots from left shoulder)
+    if (!custom?.backStyle || custom.backStyle === 'default') {
+      const capePivot = new THREE.Group();
+      capePivot.position.set(-0.22, 0.58, -0.18);
+      const mantleMat = mat(0x7e182a, { roughness: 0.72, metalness: 0.14, fresnelColor: 0xd9ad55 });
+      const capeGeo = new THREE.PlaneGeometry(0.68, 1.05, 4, 6);
+      const pos = capeGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        const x = pos.getX(i);
+        const frac = (0.525 - y) / 1.05; // 0 top, 1 bottom
+        pos.setX(i, x * (0.72 + frac * 0.45));
+        pos.setZ(i, -frac * 0.16 + Math.sin(x * 4) * 0.03 * frac);
+      }
+      capeGeo.computeVertexNormals();
+      const capeMesh = new THREE.Mesh(capeGeo, mantleMat.clone());
+      capeMesh.material.side = THREE.DoubleSide;
+      capeMesh.position.set(-0.08, -0.50, -0.05);
+      capeMesh.rotation.y = -0.22;
+      capePivot.add(capeMesh);
+      const clasp = box(0.14, 0.05, 0.06, goldTrim);
+      clasp.position.set(0.06, 0.02, 0.04);
+      capePivot.add(clasp);
+      torso.add(capePivot);
+      parts.capes.push(capePivot);
     }
 
     for (const [leg, side] of [[legL, -1], [legR, 1]]) {
@@ -408,6 +454,17 @@ export function buildHero(heroId, colors, appearance = null) {
     for (const [arm, side] of [[armL, -1], [armR, 1]]) {
       arm.position.set(side * 0.46, 0.48, 0);
       buildArmulatedLimb(arm, side, 0.105, 0.088, suit, dark, accent, goldTrim, skin);
+      if (side === -1) {
+        // Aegis forearm riot shield
+        const shield = bevelPlate(0.08, 0.56, 0.40, 0.025, dark);
+        shield.position.set(-0.12, -0.46, 0.16);
+        const sTrim = box(0.09, 0.42, 0.06, goldTrim);
+        sTrim.position.set(-0.12, -0.46, 0.16);
+        const sCore = box(0.095, 0.22, 0.14, glow);
+        sCore.position.set(-0.12, -0.46, 0.16);
+        arm.add(shield, sTrim, sCore);
+        parts.bladeFx.push(sCore);
+      }
     }
 
     for (const [leg, side] of [[legL, -1], [legR, 1]]) {
@@ -505,13 +562,17 @@ export function buildHero(heroId, colors, appearance = null) {
   // Optional parametric attachments (back pack / cape / energy wings & helmet crest/hood)
   const backStyle = custom?.backStyle || 'default';
   if (backStyle === 'cape') {
-    const cape = bevelPlate(0.62, 0.98, 0.03, 0.012, dark);
-    cape.position.set(0, 0.08, -0.25);
+    const capePivot = new THREE.Group();
+    capePivot.position.set(0, 0.56, -0.22);
+    const cape = bevelPlate(0.66, 1.02, 0.03, 0.012, dark);
+    cape.position.set(0, -0.48, -0.04);
     cape.rotation.x = 0.15;
-    torso.add(cape);
-    const trim = box(0.60, 0.05, 0.04, goldTrim);
-    trim.position.set(0, -0.38, -0.31);
-    torso.add(trim);
+    capePivot.add(cape);
+    const trim = box(0.64, 0.05, 0.04, goldTrim);
+    trim.position.set(0, -0.94, -0.10);
+    capePivot.add(trim);
+    torso.add(capePivot);
+    parts.capes.push(capePivot);
   } else if (backStyle === 'wings') {
     for (const side of [-1, 1]) {
       for (let f = 0; f < 3; f++) {
@@ -785,20 +846,96 @@ export function buildWarden() {
 export function buildPetDrone(petId = 'aegis_spark', colorHex = 0x00e5ff) {
   const root = new THREE.Group();
   const hullMat = new THREE.MeshStandardMaterial({
-    color: 0x161f2e, metalness: 0.78, roughness: 0.24,
+    color: 0x161f2e, metalness: 0.84, roughness: 0.22,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xd9ad55, metalness: 0.92, roughness: 0.24,
   });
   const glowMat = new THREE.MeshStandardMaterial({
     color: colorHex, emissive: colorHex, emissiveIntensity: 2.2, roughness: 0.2,
   });
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), hullMat);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.025, 8, 24), glowMat);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 1), hullMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.022, 8, 28), glowMat);
   ring.rotation.x = Math.PI / 2;
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), glowMat);
-  eye.position.z = 0.14;
-  root.add(core, ring, eye);
+  const goldBezel = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.018, 8, 20), goldMat);
+  goldBezel.position.z = 0.12;
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 12), glowMat);
+  eye.position.z = 0.13;
+  for (const s of [-1, 1]) {
+    const fin = bevelPlate(0.14, 0.08, 0.22, 0.01, hullMat);
+    fin.position.set(s * 0.21, 0.02, -0.02); fin.rotation.z = s * -0.3;
+    root.add(fin);
+  }
+  root.add(core, ring, goldBezel, eye);
   root.userData.petId = petId;
   root.userData.ring = ring;
   return root;
 }
 
-export default { buildHero, buildEnemy, buildBoss, buildWarden, buildPetDrone };
+/** High-detail 3D Weapon / Gear specimen for the Loadout Armory Inspector. */
+export function buildWeapon3D(itemId = 'vx9_plasma_rifle', accentHex = 0x28d7ff) {
+  const root = new THREE.Group();
+  const id = String(itemId || 'vx9_plasma_rifle').toLowerCase();
+  const gunmetal = mat(0x212936, { textured: true, roughness: 0.34, metalness: 0.86, fresnelColor: accentHex });
+  const darkAlloy = mat(0x0d121c, { roughness: 0.48, metalness: 0.72 });
+  const gold = mat(0xd9ad55, { roughness: 0.22, metalness: 0.92, emissive: 0x5c3c08, emissiveIntensity: 0.35 });
+  const glow = mat(accentHex, { roughness: 0.14, metalness: 0.25, emissive: accentHex, emissiveIntensity: 2.3 });
+
+  if (/blade|sword|dagger|knife|katana/.test(id)) {
+    const hilt = cyl(0.045, 0.052, 0.56, 12, darkAlloy);
+    hilt.rotation.z = Math.PI / 2; hilt.position.x = -0.82;
+    const guard = bevelPlate(0.08, 0.34, 0.16, 0.015, gold);
+    guard.position.x = -0.52;
+    const spine = bevelPlate(1.72, 0.075, 0.045, 0.01, gunmetal);
+    spine.position.set(0.36, 0.025, 0);
+    const edge = sculptedBlade(1.78, 0.12, glow);
+    edge.rotation.z = -Math.PI / 2; edge.position.set(0.36, -0.015, 0);
+    root.add(hilt, guard, spine, edge);
+    root.userData.fx = [edge];
+  } else if (/emp|matrix|gadget|granade|orb/.test(id)) {
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 1), glow);
+    const cage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.66, 0), new THREE.MeshStandardMaterial({
+      color: 0x9fb0c4, metalness: 0.88, roughness: 0.25, wireframe: true,
+    }));
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.045, 10, 32), gold);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.03, 10, 28), gunmetal);
+    ring2.rotation.x = Math.PI / 2.6;
+    root.add(core, cage, ring1, ring2);
+    root.userData.fx = [core, ring1];
+  } else if (/chest|armor|plate|chrono|shield/.test(id)) {
+    buildSculptedTorso(root, 1.35, 0.92, 1.0, gunmetal, darkAlloy, gold, glow);
+    const core = cyl(0.14, 0.14, 0.08, 18, glow);
+    core.rotation.x = Math.PI / 2; core.position.set(0, 0.44, 0.28);
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 10, 26), gold);
+    bezel.position.set(0, 0.44, 0.30);
+    root.position.y = -0.35;
+    root.add(core, bezel);
+    root.userData.fx = [core];
+  } else {
+    // VX-9 Plasma Rifle / heavy sci-fi rifle
+    const receiver = bevelPlate(1.22, 0.26, 0.18, 0.022, gunmetal);
+    const stock = bevelPlate(0.64, 0.28, 0.15, 0.02, darkAlloy);
+    stock.position.set(-0.82, -0.05, 0);
+    const grip = box(0.13, 0.34, 0.12, darkAlloy);
+    grip.position.set(-0.32, -0.24, 0); grip.rotation.z = -0.32;
+    const mag = box(0.18, 0.42, 0.13, gold);
+    mag.position.set(0.14, -0.30, 0); mag.rotation.z = 0.22;
+    const shroud = bevelPlate(0.95, 0.21, 0.16, 0.02, darkAlloy);
+    shroud.position.set(0.84, 0.03, 0);
+    const barrel = cyl(0.038, 0.044, 1.38, 12, gunmetal);
+    barrel.rotation.z = Math.PI / 2; barrel.position.set(0.96, 0.05, 0);
+    const muzzle = cyl(0.062, 0.05, 0.18, 10, gold);
+    muzzle.rotation.z = Math.PI / 2; muzzle.position.set(1.66, 0.05, 0);
+    const plasmaCore = box(0.76, 0.085, 0.19, glow);
+    plasmaCore.position.set(0.38, 0.07, 0);
+    const scope = cyl(0.055, 0.065, 0.46, 12, darkAlloy);
+    scope.rotation.z = Math.PI / 2; scope.position.set(-0.06, 0.23, 0);
+    const scopeLens = cyl(0.046, 0.046, 0.03, 12, glow);
+    scopeLens.rotation.z = Math.PI / 2; scopeLens.position.set(0.18, 0.23, 0);
+    root.add(receiver, stock, grip, mag, shroud, barrel, muzzle, plasmaCore, scope, scopeLens);
+    root.userData.fx = [plasmaCore, scopeLens];
+  }
+  return root;
+}
+
+export default { buildHero, buildEnemy, buildBoss, buildWarden, buildPetDrone, buildWeapon3D };

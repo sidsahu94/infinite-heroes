@@ -1,0 +1,28 @@
+name: Infinite Heroes Remote CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify-server-and-simulation:
+    name: Unit & WebSocket Integration Tests (GitHub Free Runner)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify registry consistency
+        run: node tools/build-registry.mjs
+      - name: Run unit + WebSocket integration tests
+        run: node tools/run-all.mjs --unit-int-only
+      - name: Verify Supabase schema migrations are non-empty
+        run: test -s cloud/supabase/migrations/001_infinite_heroes.sql && test -s cloud/supabase/migrations/002_v6_v7_mobile_and_internals.sql
+      - name: Build CDN integrity manifest
+        run: node cloud/r2/manifest-builder.mjs

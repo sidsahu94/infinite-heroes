@@ -1,0 +1,15 @@
+node_modules/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+*.log
+.env
+.env.*
+
+# Distribution archive, reports & generated artifacts
+*.zip
+*.tar.gz
+dist-cdn/
+audit/lighthouse-report.json
+tests/screenshots/
+project-code.txt

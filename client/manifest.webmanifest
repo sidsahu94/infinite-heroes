@@ -1,0 +1,20 @@
+{
+  "name": "Infinite Heroes",
+  "short_name": "InfiniteHeroes",
+  "description": "Original cross-platform multiplayer superhero Battle Royale, tactical operations, and Forbidden Realm puzzle expeditions.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#050912",
+  "theme_color": "#050912",
+  "categories": ["games", "action", "multiplayer"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

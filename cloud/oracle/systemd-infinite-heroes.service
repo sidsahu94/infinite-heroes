@@ -1,0 +1,24 @@
+[Unit]
+Description=Infinite Heroes Authoritative Game Server (20 Hz WS + REST)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/infinite-heroes
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Environment=IH_TRUST_PROXY=1
+Environment=IH_PAYMENT_MODE=sandbox
+Environment=IH_DB_PATH=/var/lib/infinite-heroes/prod.db
+# Set IH_ALLOWED_ORIGINS=https://infiniteheroes.pages.dev in /etc/infinite-heroes.env
+EnvironmentFile=-/etc/infinite-heroes.env
+ExecStart=/usr/bin/node /opt/infinite-heroes/server/index.js
+Restart=always
+RestartSec=3
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

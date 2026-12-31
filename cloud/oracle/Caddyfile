@@ -1,0 +1,10 @@
+# Caddy reverse proxy with automatic Let's Encrypt HTTPS + WebSocket upgrade
+# Replace game.example.com with your domain pointed at your Oracle Always Free VM public IP.
+
+game.example.com {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:3000 {
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-Proto {scheme}
+  }
+}

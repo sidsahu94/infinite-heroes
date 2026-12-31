@@ -1,0 +1,10 @@
+node_modules
+.git
+data
+tests
+audit
+docs
+ue5
+*.log
+*.zip
+dist-cdn

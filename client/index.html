@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#070d1e" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="description" content="Infinite Heroes: Original cross-platform multiplayer superhero Battle Royale, tactical operations, and Forbidden Realm puzzle expeditions." />
+<title>Infinite Heroes | Multiplayer Action Universe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Oxanium:wght@500;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/css/main.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="game-canvas" role="img" aria-label="3D game viewport. All gameplay information is also available in the panels below."></canvas>
+
+  <!-- Screen-reader announcements. Populated by client/js/a11y.js, never visible. -->
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="sr-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+  <!-- ══════════════════ SPLASH / AUTH ══════════════════ -->
+  <section id="screen-splash" class="screen active">
+    <div class="splash-bg" aria-hidden="true">
+      <canvas id="splash-3d-canvas" aria-hidden="true"></canvas>
+      <svg class="splash-grid-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+        <g stroke="#1E293B" stroke-width="1" fill="none" opacity="0.45">
+          <line x1="0" y1="180" x2="1440" y2="180"/>
+          <line x1="0" y1="450" x2="1440" y2="450"/>
+          <line x1="0" y1="720" x2="1440" y2="720"/>
+          <line x1="240" y1="0" x2="240" y2="900"/>
+          <line x1="720" y1="0" x2="720" y2="900"/>
+          <line x1="1200" y1="0" x2="1200" y2="900"/>
+        </g>
+        <g stroke="#D9AD55" stroke-width="1" fill="none" opacity="0.18">
+          <circle cx="720" cy="450" r="240" stroke-dasharray="14 8"/>
+          <circle cx="720" cy="450" r="390" stroke-dasharray="6 14"/>
+        </g>
+        <g stroke="#28D7FF" stroke-width="1" fill="none" opacity="0.16">
+          <polygon points="720,90 1080,450 720,810 360,450"/>
+        </g>
+      </svg>
+    </div>
+    <div class="splash-inner">
+      <div class="splash-logo">
+        <svg class="splash-crest" viewBox="0 0 120 92" width="114" height="88" aria-hidden="true">
+          <circle cx="60" cy="46" r="27" fill="none" stroke="#D9AD55" stroke-width="2.5"/>
+          <circle cx="60" cy="46" r="33" fill="none" stroke="#28D7FF" stroke-width="1" stroke-dasharray="8 6" opacity="0.7"/>
+          <path d="M60 6 L68 30 L96 14 L82 40 L114 42 L85 56 L98 80 L68 65 L60 88 L52 65 L22 80 L35 56 L6 42 L38 40 L24 14 L52 30 Z" fill="#080B12" stroke="#28D7FF" stroke-width="2"/>
+          <polygon points="60,21 67,39 86,39 71,50 77,68 60,57 43,68 49,50 34,39 53,39" fill="#D9AD55" stroke="#E8E9E6" stroke-width="1"/>
+        </svg>
+        <div class="big"><span class="word-gold">INFINITE</span> <span class="word-cyan">HEROES</span></div>
+        <div class="sub">The Multiplayer Gaming Universe · Sector 9</div>
+        <div class="tag">Original Tactical Squad Action · The Forbidden Realm</div>
+      </div>
+
+      <div class="auth-card panel panel-pad">
+        <div class="access-banner">OPERATIVE SIGN IN</div>
+        <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+          <button class="auth-tab active" data-tab="login" type="button" role="tab" aria-selected="true">Sign In</button>
+          <button class="auth-tab" data-tab="register" type="button" role="tab" aria-selected="false">Create Account</button>
+        </div>
+
+        <form id="auth-form">
+          <div class="field">
+            <label for="auth-username">Callsign</label>
+            <input id="auth-username" type="text" autocomplete="username" placeholder="Your hero callsign" maxlength="18" required />
+          </div>
+          <div class="field" id="email-field" style="display:none">
+            <label for="auth-email">Email (optional)</label>
+            <input id="auth-email" type="email" autocomplete="email" placeholder="pilot@example.com" maxlength="120" />
+          </div>
+          <div class="field">
+            <label for="auth-password">Passphrase</label>
+            <input id="auth-password" type="password" autocomplete="current-password" placeholder="At least 8 characters" required />
+          </div>
+          <div class="form-error" id="auth-error"></div>
+          <button class="btn primary lg" type="submit" style="width:100%" id="auth-submit">Sign In</button>
+          <button class="btn ghost sm mt-8" type="button" style="width:100%" id="guest-login-btn">Guest Access (Instant Play)</button>
+          <p class="auth-legal-note">By continuing, you accept the Terms of Service &amp; Privacy Policy (13+ or guardian consent). Sandbox credits carry zero cash value.</p>
+        </form>
+
+        <div class="splash-status mt-16">
+          <span class="dot" id="srv-dot"></span>
+          <span id="srv-status">Connecting to services…</span>
+        </div>
+      </div>
+    </div>
+    <div class="splash-foot">
+      <span>ORIGINAL IP | NO AFFILIATION WITH ANY PUBLISHER</span>
+      <span><a href="/terms" class="link-btn" id="open-tos-btn">Terms of Service</a> | <a href="/privacy" class="link-btn" id="open-privacy-btn">Privacy Policy</a> | <span id="build-tag">v0.1.0 | PROTOCOL 3</span></span>
+    </div>
+  </section>
+
+  <!-- ══════════════════ MAIN HUB ══════════════════ -->
+  <section id="screen-hub" class="screen">
+    <div class="hub-topbar">
+      <div class="hub-brand">
+        <div class="logo-glyph">
+          <svg viewBox="0 0 40 40" fill="none"><path d="M20 3 L34 12 V28 L20 37 L6 28 V12 Z" stroke="#D9AD55" stroke-width="2"/><path d="M20 11 L20 29 M13 20 L27 20" stroke="#42C9E8" stroke-width="2.5"/></svg>
+        </div>
+        <div class="t">INFINITE HEROES</div>
+      </div>
+      <div class="hub-user">
+        <div class="chip ion" id="hub-rank-chip">BRONZE · 1000</div>
+        <div class="chip" id="hub-currency-chip" style="border-color:rgba(255,176,58,0.4);color:var(--amber)">0 CR · 0 TKN</div>
+        <div class="level-ring" id="level-ring" style="--p:0%"><span id="level-num">1</span></div>
+        <div class="hub-user-meta">
+          <div class="name" id="hub-username">-</div>
+          <div class="xp" id="hub-xp">0 XP · 0 CR</div>
+        </div>
+        <button type="button" class="btn ghost sm" id="logout-btn">Sign Out</button>
+      </div>
+    </div>
+
+    <div class="hub-layout">
+      <nav class="hub-nav" aria-label="Main navigation">
+        <span class="hub-nav-indicator" id="hub-nav-indicator" aria-hidden="true"></span>
+        <button class="nav-item active" data-view="home" aria-current="page" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 11L12 3l9 8v10h-6v-6H9v6H3z"/></svg> Command
+        </button>
+        <button class="nav-item" data-view="heroes" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg> Heroes
+        </button>
+        <button class="nav-item" data-view="loadout" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 7h16v10H4z"/><path d="M8 7V4h8v3M12 10v4M10 12h4"/></svg> Loadout
+        </button>
+        <button class="nav-item" data-view="missions" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg> Missions
+        </button>
+        <button class="nav-item" data-view="lobby" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 20c0-2 1-4 3-4.5"/></svg> Squad
+        </button>
+        <button class="nav-item" data-view="rewards" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 2l3 6 6 .9-4.5 4.4 1 6.2L12 16.5 6.5 19.5l1-6.2L3 8.9 9 8z"/></svg> Pass
+        </button>
+        <button class="nav-item" data-view="social" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Social
+        </button>
+        <button class="nav-item" data-view="hq" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 10l9-6 9 6v10H3z"/><path d="M9 20v-6h6v6"/></svg> HQ
+        </button>
+        <button class="nav-item" data-view="creator" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg> Studio
+        </button>
+        <button class="nav-item" data-view="skills" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9"/></svg> Skills
+        </button>
+        <button class="nav-item" data-view="cosmetics" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 3h12l3 6-9 12L3 9z"/></svg> Cosmetics
+        </button>
+        <button class="nav-item" data-view="records" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 19V5M4 19h16"/><rect x="7" y="11" width="3" height="8"/><rect x="12" y="7" width="3" height="12"/><rect x="17" y="14" width="3" height="5"/></svg> Records
+        </button>
+        <button class="nav-item" data-view="settings" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg> Settings
+        </button>
+      </nav>
+
+      <main class="hub-main" id="hub-main" tabindex="-1">
+        <!-- HOME: SANCTUARY COMMAND DECK -->
+        <div class="view active" id="view-home">
+          <div class="sanctuary-bar">
+            <div class="sanctuary-title-wrap">
+              <span class="chip ion">SANCTUARY COMMAND · SECTOR 9</span>
+              <span class="sanctuary-sub">Assemble your squad, customize armor finishes, and deploy across Sector 9 or The Forbidden Realm.</span>
+            </div>
+            <div class="sanctuary-actions-top">
+              <button type="button" class="btn ghost sm" id="hub-guide-btn">How To Play &amp; Controls</button>
+            </div>
+          </div>
+          <div id="live-ops-banner" style="display:none;margin-bottom:10px"></div>
+          <div class="lobby-deck">
+            <div class="lobby-col-left">
+              <div class="panel panel-pad sanctuary-hero-card">
+                <div class="flex between items-center">
+                  <span class="label" style="color:var(--gold)" id="sc-left-role">TACTICAL VANGUARD</span>
+                  <span class="chip ion" id="sc-left-lvl">LVL 1</span>
+                </div>
+                <h3 class="h-display sc-left-title" id="sc-left-name">Vector Warden</h3>
+                <div class="sc-left-abilities" id="sc-left-abilities"></div>
+                <div class="sc-left-stats" id="sc-left-stats"></div>
+              </div>
+              <div class="panel panel-pad">
+                <div class="sanctuary-intel-tabs" role="tablist" aria-label="Sanctuary status tabs">
+                  <button type="button" class="si-tab active" data-si-tab="missions" role="tab" aria-selected="true">Daily Ops</button>
+                  <button type="button" class="si-tab" data-si-tab="progress" role="tab" aria-selected="false">Stats</button>
+                  <button type="button" class="si-tab" data-si-tab="mailbox" role="tab" aria-selected="false">Notices</button>
+                </div>
+                <div class="si-pane active" id="si-pane-missions">
+                  <div id="home-daily-missions"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+                  <div id="home-daily" style="display:none"></div>
+                  <div class="flex between items-center mt-8">
+                    <div id="home-bp" style="font-size:10.5px;color:var(--text-dim)"></div>
+                    <button type="button" class="btn ghost sm" data-goto="rewards" style="padding:4px 8px;font-size:9px">Pass</button>
+                  </div>
+                </div>
+                <div class="si-pane" id="si-pane-progress">
+                  <div id="home-progress"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+                </div>
+                <div class="si-pane" id="si-pane-mailbox">
+                  <div id="home-mailbox"><div class="skeleton-line short"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="showcase-preview-col">
+              <div class="showcase-preview" id="showcase-preview">
+                <svg class="showcase-reticle-svg" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                  <g fill="none" stroke="#28D7FF" stroke-width="0.9">
+                    <circle cx="300" cy="200" r="142" stroke-dasharray="10 8" opacity="0.55"/>
+                    <ellipse cx="300" cy="200" rx="188" ry="62" transform="rotate(-14 300 200)" stroke="#D9AD55" stroke-dasharray="18 10" opacity="0.6"/>
+                    <line x1="80" y1="200" x2="145" y2="200" opacity="0.5"/>
+                    <line x1="455" y1="200" x2="520" y2="200" opacity="0.5"/>
+                    <line x1="300" y1="24" x2="300" y2="62" stroke="#D9AD55" opacity="0.6"/>
+                  </g>
+                  <g stroke="#D9AD55" stroke-width="1.2" fill="none" opacity="0.65">
+                    <polyline points="20,44 20,20 44,20"/>
+                    <polyline points="556,20 580,20 580,44"/>
+                  </g>
+                </svg>
+                <div class="showcase-cam-bar" role="group" aria-label="Showcase camera angle">
+                  <button type="button" class="sc-cam-btn active" data-cam="home">Sanctuary</button>
+                  <button type="button" class="sc-cam-btn" data-cam="heroes">Hero Close</button>
+                  <button type="button" class="sc-cam-btn" data-cam="loadout">Armory</button>
+                  <span class="sc-drag-hint">Drag to orbit 3D rig</span>
+                </div>
+                <div class="showcase-info">
+                  <div>
+                    <div class="role" id="sc-role">Armored Genius</div>
+                    <h3 id="sc-name">Vector Warden</h3>
+                    <div class="tagline" id="sc-tagline"></div>
+                  </div>
+                  <div class="flex gap-8" style="pointer-events:auto;flex-wrap:wrap">
+                    <button type="button" class="btn primary sm" data-goto="missions">Battle Deploy</button>
+                    <button type="button" class="btn ghost sm" data-goto="heroes">Customize Suit</button>
+                    <button type="button" class="btn ghost sm" data-goto="loadout">Forge &amp; Armory</button>
+                  </div>
+                </div>
+              </div>
+              <div class="squad-strip" id="sc-squad-strip" aria-label="Quick Hero Roster"></div>
+            </div>
+
+            <div class="quick-actions">
+              <div class="panel panel-pad deployment-portal-card">
+                <div class="flex between items-center">
+                  <span class="label flex items-center gap-8" style="color:var(--gold)">ACTIVE OPERATION <span class="telemetry-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></span>
+                  <span class="chip good"><span class="pulse-dot" aria-hidden="true"></span>ONLINE</span>
+                </div>
+                <div class="portal-emblem-wrap">
+                  <svg class="portal-emblem" viewBox="0 0 120 74" width="120" height="74" aria-hidden="true">
+                    <ellipse cx="60" cy="54" rx="46" ry="12" fill="none" stroke="#D9AD55" stroke-width="2"/>
+                    <circle cx="60" cy="34" r="24" fill="none" stroke="#28D7FF" stroke-width="2" stroke-dasharray="10 6"/>
+                    <circle cx="60" cy="34" r="14" fill="rgba(40,215,255,0.14)" stroke="#D9AD55" stroke-width="1.5"/>
+                    <polygon points="60,16 64,30 78,34 64,38 60,52 56,38 42,34 56,30" fill="#28D7FF"/>
+                  </svg>
+                  <div class="portal-mode-info">
+                    <div class="pmi-title" id="home-selected-mode">Operation: Hollow Signal</div>
+                    <div class="pmi-sub" id="home-selected-mode-sub">Co-op Sector Defense · 1-4 Players</div>
+                  </div>
+                </div>
+                <div class="mode-quick-pills" id="home-mode-pills">
+                  <button type="button" class="mq-pill active" data-quick-mode="hollow_signal">Hollow Signal</button>
+                  <button type="button" class="mq-pill" data-quick-mode="battle_royale">Battle Royale</button>
+                  <button type="button" class="mq-pill" data-quick-mode="forbidden_realm">Forbidden Realm</button>
+                  <button type="button" class="mq-pill" data-quick-mode="survival_trial">Practice Trial</button>
+                </div>
+                <button type="button" class="btn primary lg portal-deploy-btn btn-shimmer" id="quick-matchmake">BATTLE DEPLOY / FIND MATCH</button>
+              </div>
+              <button type="button" class="quick-card" data-goto="missions">
+                <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+                <div class="tx"><div class="t">All Operations &amp; Realm</div><div class="d">Pick map, biome, BR or Extraction</div></div>
+              </button>
+              <button type="button" class="quick-card" id="quick-training">
+                <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></div>
+                <div class="tx"><div class="t">Practice / Trial Arena</div><div class="d">Test controls &amp; skills risk-free</div></div>
+              </button>
+              <button type="button" class="quick-card" data-goto="lobby">
+                <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15 20c0-2 1-4 3-4.5"/></svg></div>
+                <div class="tx"><div class="t">Squad Lobby</div><div class="d">Invite code &amp; 4-player co-op</div></div>
+              </button>
+              <div class="panel panel-pad">
+                <div class="label">Recent Operations</div>
+                <div class="mt-8" id="home-history"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HEROES -->
+        <div class="view" id="view-heroes">
+          <div class="view-head">
+            <h2>Hero Roster &amp; Suit Lab</h2>
+            <p>Each hero is an original fighter with distinct stats, abilities, and customizable suit geometry persisted to your profile.</p>
+          </div>
+          <div class="hero-grid" id="hero-grid"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+          <div class="panel panel-pad mt-24" id="hero-customizer-panel"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+          <div class="panel panel-pad mt-24" id="hero-detail-panel">
+            <div class="label mb-16">Hero Detail</div>
+            <div class="hero-detail">
+              <div id="hero-detail-left"></div>
+              <div id="hero-detail-right"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- LOADOUT & ARMORY -->
+        <div class="view" id="view-loadout">
+          <div class="view-head">
+            <h2>Weapon Loadout, Armory &amp; Credit Store</h2>
+            <p>Equip unlocked weapons and armor modules, forge new gear in the Crafting Station, or acquire cosmetics with earned Credits.</p>
+          </div>
+          <div id="loadout-root"></div>
+        </div>
+
+        <!-- SOCIAL & GUILDS -->
+        <div class="view" id="view-social">
+          <div class="view-head">
+            <h2>Social Hub, Guilds &amp; Intelligence Trials</h2>
+            <p>Connect with friends, lead a guild war-room, solve daily intelligence quizzes, and manage player safety controls.</p>
+          </div>
+          <div id="social-root"></div>
+        </div>
+
+        <!-- HERO HQ -->
+        <div class="view" id="view-hq">
+          <div class="view-head">
+            <h2>Hero Headquarters Sanctuary</h2>
+            <p>Personal penthouse overlooking Neo-Metropolis with three customizable holographic hero pedestals.</p>
+          </div>
+          <div id="hq-root"></div>
+        </div>
+
+        <!-- CREATOR STUDIO -->
+        <div class="view" id="view-creator">
+          <div class="view-head">
+            <h2>Creator Studio</h2>
+            <p>Build sandboxed puzzle and combat arenas, connect visual logic nodes, validate server-side, and playtest or publish to the community.</p>
+          </div>
+          <div id="creator-root"></div>
+        </div>
+
+        <!-- MISSIONS -->
+        <div class="view" id="view-missions">
+          <div class="view-head">
+            <h2>Mission Board &amp; Sector Biomes</h2>
+            <p>Select your arena environment and deploy into authoritative co-op, extraction, or The Forbidden Realm.</p>
+          </div>
+          <div class="panel panel-pad mb-16">
+            <div class="label mb-16">Arena Environment Biome</div>
+            <div class="biome-selector" id="biome-selector"></div>
+          </div>
+          <div class="mission-list" id="mission-list"></div>
+        </div>
+
+        <!-- LOBBY -->
+        <div class="view" id="view-lobby">
+          <div class="view-head">
+            <h2>Squad Lobby</h2>
+            <p>Create a private lobby and share the code, or join a squad. Up to 4 heroes, real online players only.</p>
+          </div>
+          <div class="lobby-layout">
+            <div class="panel panel-pad">
+              <div class="flex between items-center mb-16">
+                <div>
+                  <div class="label">Invite Code</div>
+                  <div class="lobby-code" id="lobby-code">------</div>
+                </div>
+                <div class="flex gap-8">
+                  <button type="button" class="btn ghost sm" id="copy-code">Copy</button>
+                  <button type="button" class="btn ghost sm" id="leave-lobby">Leave</button>
+                </div>
+              </div>
+              <div class="divider"></div>
+              <div class="label mb-16">Squad Members</div>
+              <div class="lobby-members" id="lobby-members"></div>
+              <div class="flex gap-12 mt-24">
+                <button type="button" class="btn primary grow" id="deploy-btn" disabled>Deploy Squad</button>
+                <button type="button" class="btn ghost" id="matchmake-btn">Public Match</button>
+              </div>
+            </div>
+            <div class="panel panel-pad">
+              <div class="label mb-16">Join a Squad</div>
+              <div class="field">
+                <label>Enter Invite Code</label>
+                <input id="join-code-input" type="text" maxlength="6" placeholder="ABC123" style="text-transform:uppercase; letter-spacing:0.2em; font-family:var(--font-mono)" />
+              </div>
+              <button type="button" class="btn primary" id="join-by-code" style="width:100%">Join Squad</button>
+              <div class="divider mt-24"></div>
+              <button type="button" class="btn" id="create-lobby" style="width:100%">Create New Squad</button>
+              <div class="mt-24">
+                <div class="label mb-16">Public Lobbies</div>
+                <div id="public-lobbies"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- SKILLS -->
+        <div class="view" id="view-skills">
+          <div class="view-head">
+            <h2>Skill Tree</h2>
+            <p>Spend skill points earned from levelling. Each hero has their own tree. Effects apply server-side to the authoritative simulation.</p>
+          </div>
+          <div class="flex gap-16 mb-16 items-center">
+            <div class="chip ion" id="skill-points">0 Skill Points</div>
+            <div class="chip" id="skill-hero">Vector Warden</div>
+          </div>
+          <div id="skill-list"></div>
+        </div>
+
+        <!-- COSMETICS -->
+        <div class="view" id="view-cosmetics">
+          <div class="view-head">
+            <h2>Cosmetics</h2>
+            <p>Suit skins earned by levelling, the Battle Pass and the Credit Store. Equip a skin and your hero wears it in the showcase and in-mission: cosmetics never change stats.</p>
+          </div>
+          <div class="cosmetic-grid" id="cosmetic-grid"></div>
+        </div>
+
+        <!-- REWARDS: BATTLE PASS + DAILY OPERATIONS -->
+        <div class="view" id="view-rewards">
+          <div class="view-head">
+            <h2>Rewards</h2>
+            <p>Season Battle Pass and daily operations, paid by the server from your match results. Every reward can only be claimed once.</p>
+          </div>
+          <div class="panel panel-pad mb-16">
+            <div class="flex between items-center mb-16">
+              <div>
+                <div class="label" id="bp-season">Battle Pass</div>
+                <div id="bp-summary" style="font-size:13px;color:var(--text-dim);margin-top:4px">Loading season…</div>
+              </div>
+              <div class="flex gap-8 items-center">
+                <span class="chip" id="bp-premium-state">Free track</span>
+                <button type="button" class="btn sm" id="bp-unlock-premium">Unlock Premium</button>
+                <button type="button" class="btn primary sm" id="bp-claim-all">Claim All</button>
+              </div>
+            </div>
+            <div class="xp-bar-wrap" style="margin-bottom:4px">
+              <div class="xp-bar"><i id="bp-progress-fill" style="width:0%"></i></div>
+            </div>
+            <div id="bp-tiers" class="mt-16"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+          </div>
+          <div class="panel panel-pad">
+            <div class="flex between items-center mb-16">
+              <div class="label">Daily Operations</div>
+              <div class="chip ion" id="daily-reset-timer">Resets soon</div>
+            </div>
+            <div id="daily-list"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+          </div>
+        </div>
+
+        <!-- RECORDS -->
+        <div class="view" id="view-records">
+          <div class="view-head">
+            <h2>Records & Achievements</h2>
+            <p>Your server-side match history, career statistics and unlocked achievements.</p>
+          </div>
+          <div class="grid-2 mb-16">
+            <div class="panel panel-pad"><div class="label mb-16">Career Stats</div><div id="career-stats"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div></div>
+            <div class="panel panel-pad"><div class="label mb-16">Achievements</div><div id="achievements-list"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div></div>
+          </div>
+          <div class="panel panel-pad">
+            <div class="label mb-16">Match History</div>
+            <div id="history-table"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+          </div>
+          <div class="panel panel-pad mt-24">
+            <div class="label mb-16">Global Leaderboard</div>
+            <div id="leaderboard-table"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>
+          </div>
+        </div>
+
+        <!-- SETTINGS -->
+        <div class="view" id="view-settings">
+          <div class="view-head">
+            <h2>Settings</h2>
+            <p>Graphics, controls and audio. Changes save to this browser.</p>
+          </div>
+          <div class="panel panel-pad">
+            <div class="settings-row">
+              <div><div class="s-k">Graphics Profile</div><div class="s-d">Adaptive device quality (shadows, effects &amp; render resolution)</div></div>
+              <div class="seg" id="gfx-preset"><button type="button" data-g="mobile_perf">Mob Perf</button><button type="button" data-g="mobile_balanced">Mob Bal</button><button type="button" data-g="mobile_high">Mob High</button><button type="button" data-g="desktop_high" class="active">High</button><button type="button" data-g="desktop_ultra">Ultra</button></div>
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">Camera Sensitivity</div><div class="s-d">Mouse and touch look speed</div></div>
+              <input type="range" id="sens-slider" min="0.4" max="3" step="0.1" value="1.2" />
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">Master Volume</div><div class="s-d">All game audio</div></div>
+              <input type="range" id="vol-slider" min="0" max="1" step="0.05" value="0.7" />
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">Music Volume</div><div class="s-d">Adaptive Sanctuary &amp; combat score</div></div>
+              <input type="range" id="music-slider" min="0" max="1" step="0.05" value="0.32" />
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">Effects Volume</div><div class="s-d">Combat impacts, footsteps &amp; abilities</div></div>
+              <input type="range" id="sfx-slider" min="0" max="1" step="0.05" value="0.85" />
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">Environmental Ambience</div><div class="s-d">Rain, sector wind &amp; atmospheric acoustics</div></div>
+              <input type="range" id="amb-slider" min="0" max="1" step="0.05" value="0.25" />
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">Show FPS Counter</div><div class="s-d">Performance overlay</div></div>
+              <div class="seg" id="fps-toggle"><button type="button" data-f="0" class="active">Off</button><button type="button" data-f="1">On</button></div>
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">Weather Effects</div><div class="s-d">Ambient ash and rain particles</div></div>
+              <div class="seg" id="weather-toggle"><button type="button" data-w="0">Off</button><button type="button" data-w="1" class="active">On</button></div>
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">HUD Scale</div><div class="s-d">Scale combat abilities, minimap and touch buttons (75%–125%)</div></div>
+              <input type="range" id="hud-scale-slider" min="0.75" max="1.25" step="0.05" value="1" />
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">HUD &amp; Touch Opacity</div><div class="s-d">Adjust translucent HUD and mobile control overlay visibility</div></div>
+              <input type="range" id="hud-opacity-slider" min="0.45" max="1" step="0.05" value="0.95" />
+            </div>
+          </div>
+          <div class="panel panel-pad mt-24">
+            <div class="label mb-16">Accessibility</div>
+            <div class="settings-row">
+              <div><div class="s-k">Reduce Motion</div><div class="s-d">Disables camera shake, screen flash and parallax</div></div>
+              <div class="seg" id="motion-toggle"><button type="button" data-m="0" class="active">Off</button><button type="button" data-m="1">On</button></div>
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">High Contrast</div><div class="s-d">Stronger text and border contrast</div></div>
+              <div class="seg" id="contrast-toggle"><button type="button" data-c="0" class="active">Off</button><button type="button" data-c="1">On</button></div>
+            </div>
+            <div class="settings-row">
+              <div><div class="s-k">Text Size</div><div class="s-d">Scales all interface text</div></div>
+              <div class="seg" id="textsize-toggle"><button type="button" data-t="0">Default</button><button type="button" data-t="1">Large</button><button type="button" data-t="2">Larger</button></div>
+            </div>
+          </div>
+
+          <div class="panel panel-pad mt-24">
+            <div class="label mb-16">Account Security, Privacy &amp; Data</div>
+            <div class="grid-2">
+              <form id="pw-change-form">
+                <div class="field"><label for="privacy-mode-sel">Social Privacy</label>
+                  <select id="privacy-mode-sel" class="ui-select">
+                    <option value="public">Public (Anyone can request)</option>
+                    <option value="friends">Friends Only</option>
+                    <option value="private">Private (No incoming requests)</option>
+                  </select>
+                </div>
+                <div class="field"><label for="pw-cur">Current Passphrase</label><input id="pw-cur" type="password" autocomplete="current-password" class="ui-input" /></div>
+                <div class="field"><label for="pw-new">New Passphrase (8+ chars)</label><input id="pw-new" type="password" autocomplete="new-password" class="ui-input" /></div>
+                <button type="submit" class="btn sm primary" id="pw-change-btn">Update Passphrase</button>
+              </form>
+              <div>
+                <div class="label mb-16">Data Portability, Privacy Requests &amp; Support</div>
+                <div class="flex gap-8 mb-16" style="flex-wrap:wrap">
+                  <button type="button" class="btn sm" id="export-data-btn">Export My Data (JSON)</button>
+                  <button type="button" class="btn danger sm" id="delete-account-btn">Delete Account</button>
+                  <button type="button" class="btn ghost sm" id="settings-tos-btn">Terms of Service</button>
+                  <button type="button" class="btn ghost sm" id="settings-privacy-btn">Privacy Policy</button>
+                </div>
+                <div class="field"><label for="sup-subject">Support Ticket Subject</label><input id="sup-subject" type="text" class="ui-input" placeholder="Bug report or inquiry…" /></div>
+                <div class="field"><label for="sup-msg">Details</label><input id="sup-msg" type="text" class="ui-input" placeholder="Describe the issue…" /></div>
+                <button type="button" class="btn sm" id="sup-submit-btn">Submit Ticket</button>
+                <div id="support-tickets-list" class="mt-16"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel panel-pad mt-24" id="admin-portal-card" style="display:none">
+            <div class="label mb-16">Live-Ops Staff Control Panel</div>
+            <div id="admin-overview-body"></div>
+          </div>
+
+          <div class="panel panel-pad mt-24" id="guest-upgrade-card" style="display:none">
+            <div class="label mb-16">Upgrade Guest Account</div>
+            <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px">Preserve your progress, cosmetics, and companion drones under a permanent callsign.</p>
+            <form id="guest-upgrade-form">
+              <div class="grid-2" style="gap:10px">
+                <input id="upg-username" type="text" autocomplete="username" aria-label="New callsign" class="ui-input" placeholder="New callsign (3-18 chars)" maxlength="18" />
+                <input id="upg-password" type="password" autocomplete="new-password" aria-label="New passphrase" class="ui-input" placeholder="Passphrase (8+ chars)" />
+              </div>
+              <button type="submit" class="btn primary sm mt-8" id="guest-upgrade-btn">Save Permanent Account</button>
+            </form>
+          </div>
+
+          <div class="panel panel-pad mt-24">
+            <div class="label mb-16">Controls</div>
+            <div class="grid-2" style="font-size:12px; color:var(--text-dim); line-height:2">
+              <div><b class="mono text-ion">W A S D</b> : Move</div><div><b class="mono text-ion">Mouse</b> : Look</div>
+              <div><b class="mono text-ion">Left Click</b> : Light attack</div><div><b class="mono text-ion">Right Click</b> : Heavy attack</div>
+              <div><b class="mono text-ion">Space</b> : Jump / Dodge (double-tap)</div><div><b class="mono text-ion">Shift</b> : Sprint</div>
+              <div><b class="mono text-ion">Q E F</b> : Abilities 1-3</div><div><b class="mono text-ion">G</b> : Deploy Aegis Cover Wall</div>
+              <div><b class="mono text-ion">R</b> : Ultimate (meter full)</div><div><b class="mono text-ion">C</b> : Block / Parry (tap)</div>
+              <div><b class="mono text-ion">Tab</b> : Lock-on target</div><div><b class="mono text-ion">E (near loot/pylon)</b> : Collect / Interact</div>
+              <div><b class="mono text-ion">Esc</b> : Pause menu</div><div><b class="mono text-ion">Enter</b> : Chat</div>
+            </div>
+          </div>
+        </div>
+      <footer class="hub-footer">
+        <span>INFINITE HEROES · SECTOR 9 · ORIGINAL IP</span>
+        <span class="hub-footer-links">
+          <a href="/terms" class="link-btn" id="hub-tos-link">Terms of Service</a>
+          <span>|</span>
+          <a href="/privacy" class="link-btn" id="hub-privacy-link">Privacy Policy</a>
+        </span>
+      </footer>
+      </main>
+    </div>
+
+    <button type="button" id="mobile-more-pill" class="mobile-more-pill" aria-label="Open operations and menu drawer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      <span>Menu</span>
+    </button>
+
+    <div id="mobile-more-drawer" class="mobile-more-drawer" role="dialog" aria-label="Operations and game menus">
+      <div class="mmd-head">
+        <span class="label" style="color:var(--gold)">SECTOR 9 OPERATIONS MENU</span>
+        <button type="button" class="btn ghost sm" id="mobile-more-close">Close</button>
+      </div>
+      <div class="mmd-grid">
+        <button type="button" class="more-drawer-item" data-view="lobby">Squad</button>
+        <button type="button" class="more-drawer-item" data-view="rewards">Battle Pass</button>
+        <button type="button" class="more-drawer-item" data-view="social">Social &amp; Guilds</button>
+        <button type="button" class="more-drawer-item" data-view="hq">Hero HQ</button>
+        <button type="button" class="more-drawer-item" data-view="creator">Creator Studio</button>
+        <button type="button" class="more-drawer-item" data-view="skills">Skills</button>
+        <button type="button" class="more-drawer-item" data-view="cosmetics">Cosmetics</button>
+        <button type="button" class="more-drawer-item" data-view="records">Records</button>
+        <button type="button" class="more-drawer-item" data-view="settings">Settings</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════ LOADING / MATCHMAKING ══════════════════ -->
+  <section id="screen-loading" class="screen overlay">
+    <div class="loading-inner panel panel-pad" style="width:min(490px,92vw)">
+      <div class="loader-ring">
+        <svg viewBox="0 0 80 80" aria-hidden="true">
+          <circle cx="40" cy="40" r="35" stroke="#303945" stroke-width="1.5" fill="none"/>
+          <circle class="lr-outer" cx="40" cy="40" r="35" stroke="#D9AD55" stroke-width="2.5" fill="none" stroke-dasharray="58 162" stroke-linecap="square"/>
+          <circle class="lr-inner" cx="40" cy="40" r="24" stroke="#28D7FF" stroke-width="1.5" fill="none" stroke-dasharray="32 118" stroke-linecap="square"/>
+          <polygon points="40,28 50,34 50,46 40,52 30,46 30,34" fill="#101827" stroke="#D9AD55" stroke-width="1.5"/>
+        </svg>
+      </div>
+      <div class="label" style="color:var(--ion)">SECTOR 9 // DEPLOYMENT BOOT SEQUENCE</div>
+      <div class="loading-text mt-8" id="loading-text">Deploying</div>
+      <div class="loading-sub" id="loading-sub">Securing session…</div>
+      <div class="loading-bar"><i></i></div>
+      <div class="boot-log" id="boot-log-rows">
+        <div><span>SYS</span> SECTOR 9 NAVIGATION MESH CALIBRATED [OK]</div>
+        <div><span>NET</span> AUTHORITATIVE 20HZ TICK LOCKSTEP READY</div>
+        <div><span>SEC</span> PROFILE TELEMETRY ENCRYPTED</div>
+      </div>
+      <div class="panel mt-16" style="padding:12px 14px;text-align:left;background:var(--bg-obsidian)">
+        <div class="label" style="color:var(--gold)">TACTICAL BRIEFING</div>
+        <div id="loading-tip-text" style="font-size:12px;color:var(--text-dim);margin-top:4px;line-height:1.5">Follow glowing cyan conduit lanes toward active Null Relay Pylons and objective markers.</div>
+      </div>
+      <button type="button" class="btn ghost mt-16" id="cancel-loading">Cancel Deployment</button>
+    </div>
+  </section>
+
+  <!-- ══════════════════ HUD ══════════════════ -->
+  <div id="hud">
+    <div class="hud-rotate-banner" id="hud-rotate-banner" role="status">
+      <span>Rotate device to Landscape for full tactical combat layout</span>
+      <button type="button" class="btn ghost sm" id="rotate-banner-dismiss" aria-label="Dismiss rotate suggestion">Dismiss</button>
+    </div>
+    <div class="hud-top-left">
+      <div class="hud-objectives" id="hud-objectives">
+        <div class="hdr">Objectives</div>
+        <div id="obj-list"></div>
+      </div>
+    </div>
+
+    <div class="hud-compass" id="hud-compass" aria-hidden="true"><span id="hud-compass-dir">N</span> · <span id="hud-compass-deg">0°</span></div>
+    <div class="hud-director" id="hud-director" role="status" aria-live="polite">
+      <span class="hd-tag" id="director-tag">TACTICAL GUIDE</span>
+      <span class="hd-text" id="director-text">Click the arena to lock mouse aim · Move with WASD · Follow glowing cyan lanes to objectives</span>
+      <span class="hd-dist" id="director-dist">--</span>
+      <button type="button" class="btn ghost sm hd-help-btn" id="hud-guide-btn" title="Toggle Controls & Guide (H)">? Guide [H]</button>
+    </div>
+    <div class="hud-boss" id="hud-boss">
+      <div class="b-name" id="boss-name">Grimslate</div>
+      <div class="b-phase" id="boss-phase">The Hollow Titan</div>
+      <div class="b-bar"><div class="b-fill" id="boss-fill" style="width:100%"></div><div class="b-seg" style="left:33%"></div><div class="b-seg" style="left:66%"></div></div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="hud-mission-name" id="hud-mission-name">Operation: Hollow Signal</div>
+      <div class="hud-enemy-count" id="hud-enemy-count"></div>
+      <div class="hud-enemy-count mono" id="hud-district" style="color:var(--gold)">Sector 9 Core</div>
+      <div class="killfeed" id="killfeed"></div>
+    </div>
+
+    <div class="hud-crosshair" id="crosshair">
+      <i class="ch-tick ch-t" aria-hidden="true"></i>
+      <i class="ch-tick ch-r" aria-hidden="true"></i>
+      <i class="ch-tick ch-b" aria-hidden="true"></i>
+      <i class="ch-tick ch-l" aria-hidden="true"></i>
+      <i class="ch-dot" aria-hidden="true"></i>
+      <div class="hitmarker" id="hitmarker" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <div class="lock" id="lock-reticle"></div>
+    </div>
+    <div class="status-flash" id="status-flash"></div>
+
+    <div class="hud-center-msg" id="hud-center-msg"></div>
+
+    <div class="hud-bottom-left">
+      <div class="hud-hero-name" id="hud-hero-name">Vector Warden</div>
+      <div class="health-block">
+        <div class="shield-bar"><div class="shield-fill" id="shield-fill" style="width:100%"></div><span class="sb-seg" style="left:20%"></span><span class="sb-seg" style="left:40%"></span><span class="sb-seg" style="left:60%"></span><span class="sb-seg" style="left:80%"></span></div>
+        <div class="health-bar"><div class="health-fill" id="health-fill" style="width:100%"></div></div>
+        <div class="health-text" id="health-text">1150 / 1150</div>
+      </div>
+    </div>
+
+    <div class="lives-pill" id="lives-pill"></div>
+    <div class="hud-team" id="hud-team"></div>
+
+    <div class="hud-abilities">
+      <div class="ability-bar">
+        <div class="ability-slot" data-slot="ability1"><span class="key">Q</span><span class="nm" id="ab1-name">-</span><div class="cd-overlay" id="cd-ability1"></div><div class="cd-text" id="cdt-ability1"></div></div>
+        <div class="ability-slot" data-slot="ability2"><span class="key">E</span><span class="nm" id="ab2-name">-</span><div class="cd-overlay" id="cd-ability2"></div><div class="cd-text" id="cdt-ability2"></div></div>
+        <div class="ability-slot" data-slot="ability3"><span class="key">F</span><span class="nm" id="ab3-name">-</span><div class="cd-overlay" id="cd-ability3"></div><div class="cd-text" id="cdt-ability3"></div></div>
+        <div class="ability-slot" data-slot="cover"><span class="key">G</span><span class="nm">Cover Wall</span><div class="cd-overlay" id="cd-cover"></div><div class="cd-text" id="cdt-cover"></div></div>
+        <div class="ability-slot ult" data-slot="ultimate"><span class="key">R</span><span class="nm" id="ab4-name">ULTIMATE</span><div class="ult-meter"><i id="ult-fill" style="width:0%"></i></div><div class="cd-text" id="cdt-ultimate"></div></div>
+      </div>
+    </div>
+
+
+    <!-- ====== THE FORBIDDEN REALM : stage tracker ====== -->
+    <div class="realm-tracker" id="realm-tracker">
+      <div class="rt-act" id="rt-act">ACT I</div>
+      <div class="rt-name" id="rt-name">Into the Vault</div>
+      <div class="rt-brief" id="rt-brief"></div>
+      <div class="rt-stages" id="rt-stages"></div>
+      <div class="rt-progress" id="rt-progress"></div>
+    </div>
+
+    <!-- Warden health + weakness -->
+    <div class="warden-bar" id="warden-bar">
+      <div class="wb-head">
+        <span class="wb-name" id="wb-name">The Vault Warden</span>
+        <span class="wb-phase" id="wb-phase">PHASE I · Cracked Vigil</span>
+      </div>
+      <div class="wb-track"><div class="wb-fill" id="wb-fill"></div></div>
+      <div class="wb-seams" id="wb-seams"></div>
+      <div class="wb-stagger"><div class="wb-stagger-fill" id="wb-stagger-fill"></div></div>
+      <div class="wb-hint" id="wb-hint"></div>
+    </div>
+
+    <!-- Hazard telegraph overlay -->
+    <div class="hazard-layer" id="hazard-layer"></div>
+
+    <!-- Discovery journal popup -->
+    <div class="discovery-card" id="discovery-card">
+      <div class="dc-kind" id="dc-kind">DISCOVERY</div>
+      <div class="dc-name" id="dc-name"></div>
+      <div class="dc-text" id="dc-text"></div>
+      <div class="dc-by" id="dc-by"></div>
+    </div>
+
+    <!-- Realm inventory + crafting strip -->
+    <div class="realm-inv" id="realm-inv">
+      <div class="ri-res" id="ri-res"></div>
+      <div class="ri-crafts" id="ri-crafts"></div>
+    </div>
+
+    <!-- Verdict countdown -->
+    <div class="verdict-banner" id="verdict-banner">
+      <div class="vb-kicker">THE VAULT DECIDES</div>
+      <h2 class="vb-title">SURVIVAL OF THE STRONGEST</h2>
+      <div class="vb-rules" id="vb-rules"></div>
+      <div class="vb-count" id="vb-count">9</div>
+      <div class="vb-contenders" id="vb-contenders"></div>
+    </div>
+
+    <!-- Champion reward reveal -->
+    <div class="champion-reveal" id="champion-reveal">
+      <div class="cr-frame" aria-hidden="true"></div>
+      <div class="cr-body">
+        <div class="cr-kicker" id="cr-kicker">VAULT-CHAMPION</div>
+        <h1 class="cr-name" id="cr-name">-</h1>
+        <div class="cr-sub">claimed the gift of Sundered Sky</div>
+        <div class="cr-items" id="cr-items"></div>
+        <div class="cr-contrib" id="cr-contrib"></div>
+        <button type="button" class="btn primary" id="cr-close">Return to command</button>
+      </div>
+    </div>
+
+    <!-- Puzzle modal -->
+    <div class="puzzle-modal" id="puzzle-modal">
+      <div class="pm-panel">
+        <div class="pm-head">
+          <div>
+            <div class="pm-kind" id="pm-kind">SEAL</div>
+            <h3 id="pm-title">Resonance Order</h3>
+          </div>
+          <div class="pm-timer"><span id="pm-time">--</span><small>s</small></div>
+        </div>
+        <p class="pm-instruction" id="pm-instruction"></p>
+        <div class="pm-body" id="pm-body"></div>
+        <div class="pm-feedback" id="pm-feedback"></div>
+        <div class="pm-actions">
+          <button type="button" class="btn ghost sm" id="pm-hint">Hint (<span id="pm-hints">0</span>)</button>
+          <button type="button" class="btn ghost sm" id="pm-close">Step away</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-minimap"><canvas id="minimap-canvas" width="300" height="300"></canvas></div>
+
+    <div class="hud-controls-strip" id="hud-controls-strip" aria-label="Gameplay controls quick reference">
+      <div class="hcs-row">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>Shift / 2xW</kbd> Sprint</span>
+        <span><kbd>LMB (Hold)</kbd> Combo Fire</span>
+        <span><kbd>RMB / Z</kbd> Aim &amp; Heavy</span>
+        <span><kbd>Space</kbd> Jump / <kbd>Ctrl</kbd> Dodge</span>
+        <span><kbd>Q</kbd><kbd>E</kbd><kbd>F</kbd> Skills</span>
+      </div>
+      <div class="hcs-row">
+        <span><kbd>G</kbd> Cover</span>
+        <span><kbd>R</kbd> Ult</span>
+        <span><kbd>Tab</kbd> Lock-On</span>
+        <span><kbd>Alt</kbd> Cursor</span>
+        <span><kbd>E</kbd> Interact</span>
+        <span><kbd>H</kbd> Guide</span>
+      </div>
+    </div>
+
+    <div class="interact-prompt" id="interact-prompt"><span class="kbd">E</span><span id="interact-text">Sever pylon link</span></div>
+
+    <div class="chat-box" id="chat-box">
+      <div class="chat-log" id="chat-log"></div>
+      <div class="chat-input"><input id="chat-input" type="text" maxlength="200" placeholder="Message squad… (Enter to send, Esc to close)" /></div>
+    </div>
+
+    <div class="downed-overlay" id="downed-overlay">
+      <h2 id="downed-title">Downed</h2>
+      <p id="downed-sub">Awaiting squad revive</p>
+      <div class="downed-timer" id="downed-timer">8</div>
+    </div>
+  </div>
+
+  <!-- FPS counter -->
+  <div id="fps-counter" style="position:fixed;top:8px;left:8px;z-index:210;font-family:var(--font-mono);font-size:11px;color:var(--good);background:rgba(0,0,0,0.5);padding:3px 8px;border-radius:2px;display:none"></div>
+
+  <!-- ══════════════════ PAUSE ══════════════════ -->
+  <section id="pause-menu" class="screen overlay">
+    <div class="pause-panel panel panel-pad">
+      <h2>Paused</h2>
+      <button type="button" class="btn primary" id="resume-btn">Resume</button>
+      <button type="button" class="btn ghost" id="pause-controls-btn">Controls &amp; How To Play [H]</button>
+      <button type="button" class="btn ghost" id="pause-settings">Settings</button>
+      <button type="button" class="btn danger" id="abandon-btn">Abandon Mission</button>
+    </div>
+  </section>
+
+  <!-- Tactical Controls & How-To-Play Guide Modal -->
+  <div id="controls-guide-modal" class="puzzle-modal" role="dialog" aria-modal="true" aria-labelledby="controls-guide-title">
+    <div class="pm-panel" style="width:min(720px,94vw)">
+      <div class="pm-head">
+        <div>
+          <div class="pm-kind">TACTICAL BRIEFING &amp; FIELD MANUAL</div>
+          <h3 id="controls-guide-title">Controls &amp; How To Play</h3>
+        </div>
+        <button type="button" class="btn primary sm" id="controls-guide-close">Got It / Resume</button>
+      </div>
+      <div class="mt-16 controls-guide-body">
+        <div class="cg-section">
+          <div class="label mb-8" style="color:var(--gold)">PC Keyboard &amp; Mouse</div>
+          <div class="cg-grid">
+            <div><kbd>W A S D</kbd> Move hero</div>
+            <div><kbd>Mouse</kbd> Smooth look / drag aim (<kbd>Alt</kbd> free cursor)</div>
+            <div><kbd>Left Click (Hold)</kbd> Combo attack / Fire</div>
+            <div><kbd>Right Click / Z</kbd> Precision ADS Zoom &amp; Heavy</div>
+            <div><kbd>Space</kbd> Jump (<kbd>Ctrl</kbd> or 2x <kbd>Space</kbd>: Dodge)</div>
+            <div><kbd>Shift / CapsLock</kbd> Sprint / Auto-Sprint</div>
+            <div><kbd>Q</kbd> / <kbd>E</kbd> / <kbd>F</kbd> Hero Abilities 1-3</div>
+            <div><kbd>G</kbd> Deploy Cover Wall</div>
+            <div><kbd>R</kbd> Unleash Ultimate (at 100%)</div>
+            <div><kbd>C</kbd> Hold Block / Tap Parry</div>
+            <div><kbd>Tab</kbd> Lock-On nearest hostile</div>
+            <div><kbd>E</kbd> (up close) Sever Pylon / Loot / Revive</div>
+          </div>
+        </div>
+        <div class="cg-section mt-16">
+          <div class="label mb-8" style="color:var(--ion)">Mobile &amp; Tablet Touch Controls (FF / PUBG Mode)</div>
+          <p style="font-size:12px;color:var(--text-dim);line-height:1.6">
+            Use the <b>Floating Left Stick</b> (push high for Auto-Sprint) and drag the <b>Right Half of the Screen</b> to aim. Hold the large <b>FIRE</b> trigger to combo and drag-aim simultaneously; use <b>AIM / JMP / DGE / COV / LCK</b> and skill arc (<b>Q / E / F / R</b>) around your right thumb.
+          </p>
+        </div>
+        <div class="cg-section mt-16">
+          <div class="label mb-8" style="color:var(--good)">How Objectives Work</div>
+          <p style="font-size:12px;color:var(--text-dim);line-height:1.6">
+            Follow the <b>Live Tactical Guide</b> at top-center and the glowing floor conduit rails. In <b>Hollow Signal</b>, smash or sever the 4 glowing red Relay Pylons, clear hostile waves, and defeat Grimslate. In <b>Battle Royale</b>, loot crates with <b>[E]</b> and stay inside the shrinking red ring. In <b>The Forbidden Realm</b>, approach relic obelisks and press <b>[E]</b> to solve timed cipher seals.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════ RESULTS ══════════════════ -->
+  <section id="screen-results" class="screen">
+    <div class="results-panel panel panel-pad">
+      <div class="results-banner">
+        <div class="victory-crest" id="result-grade">GRADE S · SECTOR CLEAR</div>
+        <div class="r-title win" id="result-title">VICTORY</div>
+        <div class="r-sub" id="result-sub">Operation complete</div>
+      </div>
+      <div class="results-stats" id="results-stats"></div>
+      <div class="loot-row" id="result-loot-row"></div>
+      <div class="xp-bar-wrap">
+        <div class="xp-bar-head"><span id="xp-label">Account XP</span><span id="xp-val">0 / 0</span></div>
+        <div class="xp-bar"><i id="xp-fill" style="width:0%"></i></div>
+      </div>
+      <div id="result-team" class="mb-16"></div>
+      <div id="result-achievements" class="mb-16"></div>
+      <div class="flex gap-12">
+        <button type="button" class="btn primary grow" id="result-continue">Return to Command</button>
+        <button type="button" class="btn ghost" id="result-replay">Redeploy</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast-layer"></div>
+  <div id="conn-banner">Connection lost - attempting to reconnect…</div>
+
+  <!-- Legal Policy Modal (Terms of Service & Privacy Policy) -->
+  <div id="legal-modal" class="puzzle-modal" role="dialog" aria-modal="true" aria-labelledby="legal-modal-title">
+    <div class="pm-panel">
+      <div class="pm-head">
+        <div>
+          <div class="pm-kind">COMPLIANCE &amp; SAFETY</div>
+          <h3 id="legal-modal-title">Terms of Service</h3>
+        </div>
+        <button type="button" class="btn ghost sm" id="legal-modal-close">Close</button>
+      </div>
+      <div id="legal-modal-body" class="mt-16" style="font-size:12.5px;line-height:1.65;color:var(--text-dim);max-height:55vh;overflow-y:auto"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

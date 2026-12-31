@@ -89,6 +89,7 @@ export class GameClient {
       isSoftware = /swiftshader|llvmpipe|software|basic render/i.test(rName);
     } catch {}
     this.isSoftwareRenderer = isSoftware;
+    if (isSoftware) document.documentElement.classList.add('gfx-software');
     this.renderer.setPixelRatio(isSoftware ? 0.65 : Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = !isSoftware;
@@ -132,6 +133,7 @@ export class GameClient {
     const alias = { low: 'mobile_perf', medium: 'mobile_balanced', high: 'desktop_high', ultra: 'desktop_ultra' };
     const normalized = alias[preset] || preset || 'desktop_high';
     this.graphics = normalized;
+    document.documentElement.classList.toggle('gfx-low', normalized === 'mobile_perf');
     if (!this.renderer) return;
     const dpr = window.devicePixelRatio || 1;
     const cfg = {
@@ -141,7 +143,7 @@ export class GameClient {
       desktop_high: { pr: Math.min(dpr, 1.25), shadows: true, particles: 1.0 },
       desktop_ultra: { pr: Math.min(dpr, 1.75), shadows: true, particles: 1.25 },
     }[normalized] || { pr: 1, shadows: true, particles: 1.0 };
-    const pr = this.isSoftwareRenderer ? Math.min(cfg.pr, 0.7) : cfg.pr;
+    const pr = this.isSoftwareRenderer ? Math.min(cfg.pr, 0.55) : cfg.pr;
     const shadows = this.isSoftwareRenderer ? false : cfg.shadows;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -1161,11 +1163,11 @@ export class GameClient {
     if (this.renderer) this.renderer.render(this.scene, this.camera);
 
     if (this.isSoftwareRenderer) {
-      // Yield briefly on CPU-rasterized WebGL so input/WS timers & screenshots never starve.
+      // Yield enough idle headroom on CPU-rasterized WebGL so input/WS timers & screenshots stay responsive.
       setTimeout(() => {
         if (this.running) this._rafId = requestAnimationFrame(() => this.loop());
         else this._rafId = null;
-      }, 12);
+      }, 48);
     } else {
       this._rafId = requestAnimationFrame(() => this.loop());
     }

@@ -1,45 +1,33 @@
 ---
-version: "3.0.0"
-name: "Infinite Heroes - Sector 9 AAA Military-Fantasy Spatial System"
+version: "4.0.0"
+name: "Infinite Heroes — AAA Sci-Fi Spatial Game Universe"
 ---
 
-# DESIGN.md - Infinite Heroes
+# DESIGN.md — Infinite Heroes
 
-## 1. Visual Theme & Art Direction
+## 1. Visual Identity & Art Direction (Decoupled from SaaS Dashboards)
 
-Infinite Heroes uses a **cinematic futuristic military-fantasy** visual system built on **OLED Canvas** (`#050505`), **Obsidian** (`#080B12`), **Deep Tactical Navy** (`#101827`), **Graphite** (`#191E28`), and **Gunmetal** (`#303945`), framed by **Champagne Gold** (`#D9AD55`), **Brushed Silver** (`#B8C2CE`), **Electric Cyan** (`#28D7FF`), **Crimson** (`#A52D42`), **Emerald** (`#34D399`), and **Ultraviolet** (`#9278C8`) faction accents.
+Infinite Heroes is an **original AAA sci-fi multiplayer action game universe**, NOT a business dashboard.
 
-- **Single Source of Truth**: `client/css/theme.css` + `client/css/components.css` + `client/css/main.css` + `client/js/components.js` + `tailwind.config.ts` share the exact same tokens across all 13 navigation views, boot/splash screens, modals, and HUD.
-- **Anti-Slop Craft**: Crisp `2px` architectural corners, `1px` specular metallic borders, solid/translucent obsidian elevation (`rgba(12, 18, 30, 0.84)` without blur), zero decorative gradients, zero drop shadows, zero hover transform bounce, zero emojis, zero em dashes.
-- **Spatial Showcases & Environments**:
-  - Command Sanctuary: 3D turntable with dual-axis orbital reticles, companion drone, faction lighting, and zero-clipping responsive deck.
-  - Heroes / Suit Lab: Faction-lit hero profiles (`vector_warden` cyan/cobalt, `bulwark_seven` crimson/gold, `voltgar` ultraviolet/arc, `whisper` emerald/stealth).
-  - Loadout / Armory: Inline SVG weapon telemetry schematic (`VX-9 Plasma Rifle` / equipped primary) + rarity-accented slots.
-  - Missions / Sector Biomes: Custom architectural SVG vistas for all 5 biomes.
-  - Hero HQ: Architectural 3D penthouse deck with skyline towers and 3 holographic hero pedestals.
-- **Combat HUD (`#hud`)**: Segmented cyan shield bar over gold/amber health bar, crimson `LIVES 3`, compact two-row controls strip, radar with concentric range rings and directional player triangle.
+- **Spatial First**: Full-viewport live 3D environments (Three.js PBR materials, dynamic faction lighting, volumetric atmosphere, animated cameras, orbital hero turntables, weapon inspection bays, and sector vistas).
+- **Zero SaaS Dashboard Chrome on Lobby/Hub**: Do NOT wrap the game hub inside a `240px` left sidebar + rectangular bordered action card grid + empty stat boxes. Use floating, diegetic, game-native navigation anchored cleanly over the live 3D stage.
+- **Depth, Lighting & VFX Encouraged**: Layered translucent HUD panels (`backdrop-filter` where helpful), dynamic rim lighting, faction glows, specular metal bevels, purposeful CGI/VFX bursts, and fluid spatial camera transitions (respecting `prefers-reduced-motion`).
+- **Typography**:
+  - Display / Titles: `'Oxanium'` / `'Orbitron'` (bold sci-fi geometric display, uppercase permitted for tactical game labels)
+  - UI / HUD: `'Rajdhani'` (clean angular gaming sans)
+  - Telemetry / Cooldowns: `'JetBrains Mono'` (`tabular-nums`)
+- **Preserved Engineering Contracts**: Keep all Playwright & unit test hooks (`.nav-item[data-view=...]`, `#screen-splash`, `#screen-hub`, `#hud`, `#showcase-preview`, `.mission-card`, `.hero-card`, simulation IDs, WebSocket multiplayer, and game mechanics) intact.
+- **Faction Color Grading**: Dynamic per-hero/biome atmospheric lighting (`vector_warden` cyan/cobalt, `bulwark_seven` crimson/amber, `voltgar` ultraviolet/arc, `whisper` emerald/stealth).
 
-## 2. Palette Tokens (`client/css/theme.css`)
+## 2. Core Screen Experiences
 
-| Token | Hex / Value | Role |
-| :--- | :--- | :--- |
-| `--bg-void` | `#050505` | OLED canvas backdrop |
-| `--bg-obsidian` | `#080B12` | Nav rail, boot console, deep frames |
-| `--bg-navy` | `#101827` | Active nav, unlocked battle pass tiers, tactical navy |
-| `--bg-glass` | `#191E28` | Graphite primary panel surface |
-| `--bg-elevated` | `#232A36` | Elevated interactive plate & modal surface |
-| `--bg-gunmetal` | `#303945` | Structural hardware dividers |
-| `--ink-ice` | `#E8E9E6` | Warm white primary ink |
-| `--ink-silver` | `#B8C2CE` | Brushed silver secondary labels |
-| `--accent-sovereign-gold` | `#D9AD55` | Champagne gold primary CTAs, active nav, rewards |
-| `--accent-aurora-cyan` | `#28D7FF` | Electric cyan telemetry, shield bar, conduits |
-| `--accent-crimson-flare` | `#A52D42` | Crimson combat alerts, danger actions, lives pill |
-| `--accent-emerald-pulse` | `#34D399` | Online pulse, healing, stealth faction |
-| `--accent-coral-epic` | `#FF6B4A` | Coral epic rarity & hostile blips |
-| `--accent-astral-violet` | `#9278C8` | Ultraviolet mythic rarity & arc faction |
+- **Splash & Entry**: Full-screen cinematic 3D title scene with minimal diegetic play trigger.
+- **Command Hub / Lobby**: Live 3D hero turntable centered unobstructed in viewport; floating mode selector & squad dock with zero text-on-pedestal overlap.
+- **Heroes / Suit Lab**: Full-height character inspection camera with orbit/zoom and diegetic loadout specs.
+- **Armory / Loadout**: 3D/schematic weapon inspection stage with rarity lighting.
+- **Missions / Sectors**: Illustrated/3D biome vistas instead of plain text lists.
+- **In-Game Combat HUD**: Crisp diegetic health/shield bars, directional radar, unobtrusive killfeed (`#killfeed` static inside `.hud-top-right`), and compact controls strip.
 
-## 3. Typography & Hierarchy
+## 3. Verification
 
-- **Display**: `'Cinzel', 'Palatino Linotype', 'Book Antiqua', Georgia, serif`
-- **Body / UI**: `'Rajdhani', 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif`
-- **Telemetry / Cooldowns / Numbers**: `'IBM Plex Mono', ui-monospace, monospace` with `font-variant-numeric: tabular-nums`
+Run `.agents/workflows/visual-qa.md` plus `npm run test:unit` and `npm run test:ui` after implementation changes.

@@ -1,62 +1,65 @@
 /* ==========================================================================
-   INFINITE HEROES - Sector 9 AAA Military-Fantasy Master Design Tokens
-   Single Source of Truth · OLED Canvas, Obsidian, Gunmetal, Gold & Cyan
+   INFINITE HEROES v4.0 — AAA Sci-Fi Spatial Game Universe Tokens
+   Atmospheric Depth, Dynamic Faction Lighting & Diegetic Translucent HUD
    ========================================================================== */
 
 :root {
-  /* A. OLED & Architectural Elevation Surfaces */
-  --bg-void: #050505;
-  --bg-obsidian: #080B12;
-  --bg-navy: #101827;
-  --bg-glass: #191E28;
-  --bg-elevated: #232A36;
-  --bg-gunmetal: #303945;
+  /* A. Atmospheric Space & Citadel Surfaces */
+  --bg-void: #050914;
+  --bg-obsidian: #070d1e;
+  --bg-navy: #0e1c38;
+  --bg-glass: rgba(10, 20, 42, 0.68);
+  --bg-elevated: rgba(16, 30, 62, 0.78);
+  --bg-gunmetal: #23334d;
   --bg-burgundy: #3D121E;
-  --bg-hud: rgba(12, 18, 30, 0.84);
+  --bg-hud: rgba(7, 14, 30, 0.62);
 
-  /* B. Brushed Silver & Champagne Gold Specular Borders */
-  --border-hairline: rgba(184, 194, 206, 0.22);
-  --border-strong: rgba(184, 194, 206, 0.38);
-  --border-gold: rgba(217, 173, 85, 0.38);
-  --border-specular: rgba(217, 173, 85, 0.68);
-  --border-crimson: rgba(165, 45, 66, 0.62);
-  --border-cyan: rgba(40, 215, 255, 0.48);
+  /* B. Luminous Faction & Specular Borders */
+  --border-hairline: rgba(130, 195, 255, 0.20);
+  --border-strong: rgba(40, 215, 255, 0.42);
+  --border-gold: rgba(242, 196, 98, 0.45);
+  --border-specular: rgba(40, 215, 255, 0.58);
+  --border-crimson: rgba(214, 69, 93, 0.62);
+  --border-cyan: rgba(40, 215, 255, 0.55);
 
-  /* C. Warm White & Brushed Silver Ink Hierarchy */
-  --ink-ice: #E8E9E6;
-  --ink-silver: #B8C2CE;
-  --ink-muted: #8490A0;
+  /* C. High-Contrast Sci-Fi Ink Hierarchy */
+  --ink-ice: #f0f6ff;
+  --ink-silver: #b4cbe4;
+  --ink-muted: #7c97b8;
 
   /* D. Tactical Brand & Faction Accents */
-  --accent-sovereign-gold: #D9AD55;
-  --accent-gold-bright: #EAC472;
-  --accent-gold-deep: #967128;
+  --accent-sovereign-gold: #f2c462;
+  --accent-gold-bright: #ffe094;
+  --accent-gold-deep: #b88424;
   --accent-aurora-cyan: #28D7FF;
-  --accent-cyan-deep: #1582A1;
-  --accent-crimson-flare: #A52D42;
-  --accent-crimson-bright: #D6455D;
+  --accent-cyan-deep: #0e7ea8;
+  --accent-crimson-flare: #d6455d;
+  --accent-crimson-bright: #ff5d78;
   --accent-emerald-pulse: #34D399;
-  --accent-astral-violet: #9278C8;
+  --accent-astral-violet: #9d86e8;
   --accent-solar-amber: #F5A623;
   --accent-coral-epic: #FF6B4A;
 
   /* E. Item Rarity Tones */
-  --rarity-common: #B8C2CE;
+  --rarity-common: #b4cbe4;
   --rarity-uncommon: #34D399;
   --rarity-rare: #28D7FF;
   --rarity-epic: #FF6B4A;
-  --rarity-legendary: #D9AD55;
-  --rarity-mythic: #9278C8;
+  --rarity-legendary: #f2c462;
+  --rarity-mythic: #9d86e8;
 
-  /* F. Spacing, Radii & Motion Springs */
+  /* F. Spacing, Radii, Elevation & Motion */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
   --sp-5: 20px;
   --sp-6: 24px;
-  --radius-sm: 2px;
-  --radius-md: 3px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --shadow-hud: 0 18px 46px -18px rgba(0, 4, 16, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --glow-cyan: 0 0 28px rgba(40, 215, 255, 0.28);
+  --glow-gold: 0 10px 30px rgba(242, 196, 98, 0.30);
   --ease-drawer: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1);
   --spring-snappy: cubic-bezier(0.22, 1.18, 0.36, 1);
@@ -64,8 +67,11 @@
 
 .obsidian-surface {
   background: var(--bg-glass);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
   border: 1px solid var(--border-hairline);
   border-top-color: var(--border-specular);
+  box-shadow: var(--shadow-hud);
 }
 
 .tabular {

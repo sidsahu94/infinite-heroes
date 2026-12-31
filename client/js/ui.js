@@ -126,7 +126,21 @@ export class UI {
       );
       orbRim.position.copy(orb.position);
       orbRim.rotation.z = 0.35;
-      group.add(orb, orbRim);
+
+      // Iconic Sector 9 Citadel Spire + Orbital Halo silhouette in the distant plaza horizon
+      const spire = new THREE.Mesh(
+        new THREE.ConeGeometry(0.95, 7.6, 4),
+        new THREE.MeshStandardMaterial({ color: 0x13223e, emissive: 0x0e2a4d, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.25 }),
+      );
+      spire.position.set(2.9, 1.8, -14.2);
+      const spireRing = new THREE.Mesh(
+        new THREE.TorusGeometry(2.15, 0.045, 8, 48),
+        new THREE.MeshBasicMaterial({ color: 0xD9AD55, transparent: true, opacity: 0.45 }),
+      );
+      spireRing.position.set(2.9, 2.75, -14.2);
+      spireRing.rotation.x = 1.15;
+      spireRing.rotation.y = -0.35;
+      group.add(orb, orbRim, spire, spireRing);
     }
 
     if (parapet) {
@@ -167,6 +181,7 @@ export class UI {
         const rName = (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '';
         isSoftware = /swiftshader|llvmpipe|software|basic render/i.test(rName);
       } catch {}
+      if (isSoftware) document.documentElement.classList.add('gfx-software');
       renderer.setPixelRatio(isSoftware ? 0.55 : Math.min(devicePixelRatio, 1.4));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = isSoftware ? 1.45 : 1.35;
@@ -486,6 +501,7 @@ export class UI {
       const rName = (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '';
       isSoftware = /swiftshader|llvmpipe|software|basic render/i.test(rName);
     } catch {}
+    if (isSoftware) document.documentElement.classList.add('gfx-software');
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(isSoftware ? 0.65 : Math.min(devicePixelRatio, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -624,9 +640,9 @@ export class UI {
     let lastW = 0, lastH = 0;
     const resize = () => {
       const w = container.clientWidth, h = container.clientHeight;
-      this.updateNavIndicator();
       if (w === 0 || (w === lastW && h === lastH)) return;
       lastW = w; lastH = h;
+      this.updateNavIndicator();
       renderer.setSize(w, h);
       cam.aspect = w / h; cam.updateProjectionMatrix();
     };
